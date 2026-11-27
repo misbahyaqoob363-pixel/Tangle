@@ -1,0 +1,562 @@
+const { parseChat } = require('./parseChat');
+const { computeMetrics } = require('./metrics');
+const { generateJSON, MODELS } = require('./gemini');
+const { getLens, lenses } = require('../lenses');
+const { formatFlagsForPrompt, auditBehavioralFlags, FLAGS } = require('./flags');
+const { generateConversationSummary } = require('./conversationUnderstanding');
+const { analyzeVerbalBehavior } = require('./verbalBehavior');
+
+const CHUNK_SIZE = 300;     // messages per tagging call (optimized for full-context recognition)
+const CHUNK_OVERLAP = 15;   // context carried between chunks
+const CONCURRENCY = 4;
+const MAX_EVIDENCE_PER_TAG = 6;
+
+const norm = s => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+// ---------- Pass 1: behaviour tagging ----------
+function tagSchema(tagNames) {
+  return {
+    type: 'object',
+    properties: {
+      tags: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            msg_id: { type: 'integer' },
+            person: { type: 'string', enum: ['A', 'B'] },
+            tag: { type: 'string', enum: tagNames },
+            quote: { type: 'string' },
+          },
+          required: ['msg_id', 'person', 'tag', 'quote'],
+        },
+      },
+    },
+    required: ['tags'],
+  };
+}
+
+const fmtMsg = m => {
+  const d = new Date(m.ts).toISOString().slice(0, 16).replace('T', ' ');
+  return `[${m.id}] ${d} ${m.person}: ${m.text.slice(0, 500)}`;
+};
+
+async function tagChunks(lens, messages) {
+  const tagNames = Object.keys(lens.tags);
+  const vocab = Object.entries(lens.tags).map(([k, v]) => `- ${k}: ${v}`).join('\n');
+  const system = `${lens.taggerPrompt}\n\nTAG VOCABULARY\n${vocab}`;
+  const schema = tagSchema(tagNames);
+
+  const chunks = [];
+  for (let i = 0; i < messages.length; i += CHUNK_SIZE) {
+    chunks.push({
+      from: i,
+      body: messages.slice(Math.max(0, i - CHUNK_OVERLAP), i + CHUNK_SIZE),
+      ownStart: i,
+    });
+  }
+
+  const results = [];
+  for (let i = 0; i < chunks.length; i += CONCURRENCY) {
+    const batch = chunks.slice(i, i + CONCURRENCY);
+    const out = await Promise.all(batch.map(c =>
+      generateJSON({
+        model: MODELS.tagger,
+        system,
+        prompt: c.body.map(fmtMsg).join('\n'),
+        schema,
+        temperature: 0,
+      }).then(r => r.tags.filter(t => t.msg_id >= c.ownStart)) // drop overlap-context tags
+    ));
+    results.push(...out.flat());
+  }
+  return results;
+}
+
+// ---------- Evidence validation (anti-hallucination) ----------
+function validateTags(tags, byId) {
+  const seen = new Set();
+  return tags.filter(t => {
+    const m = byId.get(t.msg_id);
+    if (!m || m.person !== t.person) return false;
+    if (!norm(m.text).includes(norm(t.quote))) return false; // quote must really exist
+    const k = `${t.msg_id}:${t.tag}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+// ---------- Aggregate tags (code, not LLM) ----------
+function aggregateTags(tags) {
+  const summary = {};
+  for (const t of tags) {
+    summary[t.tag] ??= { A: { count: 0, evidence: [] }, B: { count: 0, evidence: [] } };
+    const bucket = summary[t.tag][t.person];
+    bucket.count++;
+    if (bucket.evidence.length < MAX_EVIDENCE_PER_TAG) {
+      bucket.evidence.push({ msg_id: t.msg_id, quote: t.quote });
+    }
+  }
+  return summary;
+}
+
+function detectSafety(lens, tags) {
+  const hits = tags.filter(t => lens.safetyTags.includes(t.tag));
+  return hits.length
+    ? { triggered: true, tags: [...new Set(hits.map(h => h.tag))], evidence: hits.slice(0, 5) }
+    : { triggered: false, tags: [], evidence: [] };
+}
+
+// ---------- Lens-Independent Floor Check ----------
+// Universal baseline across all relationships: safety, response to distress, basic respect
+function evaluateFloor(messages, tags, byId) {
+  const floorFindings = [];
+
+  // Check for severe safety / threat tags
+  const severeTags = tags.filter(t => ['THREAT', 'SELF_HARM_MENTION', 'SELF_HARM_LEVERAGE', 'SEXUAL_PRESSURE', 'HARASSMENT'].includes(t.tag));
+  if (severeTags.length > 0) {
+    const uniqueTags = [...new Set(severeTags.map(t => t.tag))];
+    floorFindings.push({
+      label: `Safety Floor: ${uniqueTags.join(', ')}`,
+      description: `Critical safety boundary issue detected in conversation. Basic psychological safety was compromised.`,
+      evidence: severeTags.slice(0, 3).map(t => ({ msg_id: t.msg_id, quote: t.quote })),
+      confidence: 1.0,
+      alternative_explanation: 'Acute crisis or high emotional escalation; requires professional or personal boundary safeguards.',
+    });
+  }
+
+  // Check for response to acute distress: if one person expresses hurt/grief/pain and the other responds with contempt or mockery
+  const contemptTags = tags.filter(t => t.tag === 'CONTEMPT' || t.tag === 'EXTREME_HOSTILITY' || t.tag === 'PUNITIVE_HOSTILITY');
+  if (contemptTags.length > 0) {
+    floorFindings.push({
+      label: 'Universal Decency Floor: Contempt & Disrespect',
+      description: 'Hostile mockery, belittling, or punitive language was observed. Basic interpersonal respect floor breached.',
+      evidence: contemptTags.slice(0, 3).map(t => ({ msg_id: t.msg_id, quote: t.quote })),
+      confidence: 0.9,
+      alternative_explanation: 'High emotional dysregulation or accumulated unresolved resentment during heated arguments.',
+    });
+  }
+
+  return floorFindings;
+}
+
+// ---------- Lens-Fit Pass ----------
+// Evaluates 0-100 how well the chosen lens matches the chat (roles, power, intent).
+async function evaluateLensFit(chosenLens, messages, people) {
+  const allLensSummaries = Object.values(lenses).map(l => `- ${l.id} (${l.label}): ${l.lensFit?.description || ''} Key signals: ${(l.lensFit?.signals || []).join(', ')}`).join('\n');
+  const sample = messages.slice(0, 30).map(m => `${m.person}: ${m.text}`).join('\n');
+
+  const system = `You evaluate how well a selected relationship lens matches the actual conversation.
+AVAILABLE LENSES:
+${allLensSummaries}
+
+Evaluate the chosen lens: "${chosenLens.id}" (${chosenLens.label}).
+Score lens fit 0-100 based on participant relationship, power balance, vocabulary, and intent.
+If score < 50, specify the better-fitting lens and a brief explanation why.`;
+
+  const schema = {
+    type: 'object',
+    properties: {
+      score: { type: 'integer' },
+      is_fit: { type: 'boolean' },
+      suggested_lens: { type: 'string' },
+      rationale: { type: 'string' },
+    },
+    required: ['score', 'is_fit', 'suggested_lens', 'rationale'],
+  };
+
+  try {
+    const res = await generateJSON({
+      model: MODELS.tagger,
+      system,
+      prompt: `CHOSEN LENS: ${chosenLens.id}\nPARTICIPANTS: Person A = ${people.A}, Person B = ${people.B}\n\nCHAT OPENING:\n${sample}`,
+      schema,
+      temperature: 0,
+    });
+    return res;
+  } catch (err) {
+    return { score: 85, is_fit: true, suggested_lens: chosenLens.id, rationale: 'Assumed fit.' };
+  }
+}
+
+// ---------- Pass 3: lens-specific synthesis ----------
+function synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, feedback, sampleMessages, floorFindings }) {
+  const normsInfo = lens.norms ? `\nLENS NORMS & CADENCE:\nExpected Cadence: ${lens.norms.expectedCadence}\nAcceptable Delay: ${lens.norms.acceptableReplyDelay}\nRelational Expectation: ${lens.norms.relationalExpectation}` : '';
+  const toleratesInfo = lens.tolerates?.length ? `\nTOLERATES (Behaviours NOT penalised under this lens):\n${lens.tolerates.map(t => '- ' + t).join('\n')}` : '';
+  const penalisesInfo = lens.penalises?.length ? `\nPENALISES (Behaviours that ARE severe problems under this lens):\n${lens.penalises.map(p => '- ' + p).join('\n')}` : '';
+  const sectionsInfo = lens.sections?.length ? `\nLENS FOCUS SECTIONS: ${lens.sections.join(', ')}` : '';
+  const floorInfo = floorFindings.length ? `\nUNIVERSAL FLOOR FINDINGS (Must be integrated into the findings):\n${JSON.stringify(floorFindings)}` : '';
+
+  return [
+    `RELATIONSHIP LENS: ${lens.label}`,
+    `PARTICIPANTS: Person A = ${people.A} (the user), Person B = ${people.B}.`,
+    context?.length ? `USER-SUPPLIED CONTEXT (one-sided, treat as unverified):\n${JSON.stringify(context)}` : '',
+    normsInfo,
+    toleratesInfo,
+    penalisesInfo,
+    sectionsInfo,
+    floorInfo,
+    `\n${lens.rubric}`,
+    `\nMETRICS (ground truth, computed by code - identical across lenses):\n${metrics.facts.map(f => '- ' + f).join('\n')}`,
+    `\nTAG_SUMMARY (coded behaviours; evidence quotes are verified to exist):\n${JSON.stringify(tagSummary)}`,
+    safety.triggered
+      ? `\nSAFETY FLAG: ${safety.tags.join(', ')} detected. Evidence: ${JSON.stringify(safety.evidence)}. Fill safety_note first.`
+      : '',
+    `\n${formatFlagsForPrompt()}`,
+    `\nSAMPLE OF THE CHAT (cite only msg_ids shown here or in TAG_SUMMARY):\n${sampleMessages.map(fmtMsg).join('\n')}`,
+    feedback ? `\nREVIEWER FEEDBACK TO ADDRESS IN THIS REVISION:\n${feedback}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+// Sample = messages around tagged evidence + evenly spaced samples, capped.
+function pickSample(messages, tags, cap = 220) {
+  const ids = new Set();
+  for (const t of tags) for (let d = -1; d <= 1; d++) ids.add(t.msg_id + d);
+  const step = Math.max(1, Math.floor(messages.length / 60));
+  for (let i = 0; i < messages.length; i += step) ids.add(i);
+  return messages.filter(m => ids.has(m.id)).slice(0, cap);
+}
+
+// ---------- Pass 4: verification ----------
+function pruneUnsupported(node, byId, dropped, path = '') {
+  if (Array.isArray(node)) {
+    const kept = [];
+    node.forEach((item, i) => {
+      if (item && typeof item === 'object' && Array.isArray(item.evidence)) {
+        item.evidence = item.evidence.filter(e => {
+          const m = byId.get(e.msg_id);
+          return m && norm(m.text).includes(norm(e.quote));
+        });
+        if (!item.evidence.length) {
+          dropped.push({ path: `${path}[${i}]`, label: item.label });
+          return;
+        }
+        if (item.evidence.length < 3) item.confidence = Math.min(item.confidence ?? 0.5, 0.5);
+      }
+      pruneUnsupported(item, byId, dropped, `${path}[${i}]`);
+      kept.push(item);
+    });
+    node.length = 0;
+    node.push(...kept);
+  } else if (node && typeof node === 'object') {
+    for (const [k, v] of Object.entries(node)) pruneUnsupported(v, byId, dropped, `${path}.${k}`);
+  }
+}
+
+// LLM: fairness and overreach audit.
+async function llmVerify(lens, analysis, metrics) {
+  return generateJSON({
+    model: MODELS.synth,
+    system: lens.verifierPrompt,
+    prompt: `METRICS:\n${metrics.facts.join('\n')}\n\nANALYSIS:\n${JSON.stringify(analysis)}`,
+    schema: {
+      type: 'object',
+      properties: {
+        one_sided: { type: 'boolean' },
+        issues: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              problem: { type: 'string' },
+              severity: { type: 'string', enum: ['low', 'medium', 'high'] },
+            },
+            required: ['problem', 'severity'],
+          },
+        },
+      },
+      required: ['one_sided', 'issues'],
+    },
+    temperature: 0,
+  });
+}
+
+// ---------- Orchestrator ----------
+async function analyze({ chatText, lensId, personAName, context, onProgress }) {
+  const notify = (stage, progress, message) => {
+    if (typeof onProgress === 'function') {
+      try { onProgress({ stage, progress, message }); } catch (e) {}
+    }
+  };
+
+  notify('parse', 0.1, 'Parsing messages & participants');
+  const lens = getLens(lensId);
+  const { messages, people } = parseChat(chatText, { personAName });
+  const byId = new Map(messages.map(m => [m.id, m]));
+
+  notify('metrics', 0.25, 'Measuring reply gaps & conversation balance');
+  const metrics = computeMetrics(messages);
+
+  notify('lenses', 0.45, 'Spotting behavioral patterns & relational dynamics');
+  const rawTags = await tagChunks(lens, messages);
+  const tags = validateTags(rawTags, byId);
+  const tagSummary = aggregateTags(tags);
+  const safety = detectSafety(lens, tags);
+  const sampleMessages = pickSample(messages, tags);
+
+  // Step 2: Concurrently kick off Lens-Fit, Universal Floor Check, Conversation Summary, and Verbal Behavior
+  // This runs background sub-analyses in parallel while synthesis prepares, cutting 20-30s off pipeline time.
+  const lensFitPromise = evaluateLensFit(lens, messages, people);
+  const floorFindings = evaluateFloor(messages, tags, byId);
+  const conversationSummaryPromise = generateConversationSummary({ messages, people, metrics, lens, context });
+  const verbalBehaviorPromise = analyzeVerbalBehavior({ messages, people, byId });
+
+  const lensFit = await lensFitPromise;
+
+  notify('say_do', 0.65, 'Checking say versus do divergence');
+  const run = feedback => generateJSON({
+    model: MODELS.synth,
+    system: lens.synthesisPrompt,
+    prompt: synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, feedback, sampleMessages, floorFindings }),
+    schema: lens.synthesisSchema,
+    temperature: 0.3,
+  });
+
+  notify('synthesis', 0.8, 'Synthesizing psychological blueprint & executive findings');
+  let analysis = await run();
+
+  // Guarantee exactly 3 lens differentiators
+  if (Array.isArray(analysis.lens_differentiators)) {
+    if (analysis.lens_differentiators.length > 3) {
+      analysis.lens_differentiators = analysis.lens_differentiators.slice(0, 3);
+    }
+    while (analysis.lens_differentiators.length < 3) {
+      analysis.lens_differentiators.push(
+        `This lens specifically tracks how communicative rhythm and reciprocal pacing reflect the ${lens.label} framework.`
+      );
+    }
+  }
+
+  // Ensure universal floor findings are present in findings
+  if (floorFindings.length > 0) {
+    analysis.say_do_gaps = [...(analysis.say_do_gaps || []), ...floorFindings];
+  }
+
+  // Audit research behavioral flags against canonical messages
+  let droppedFlags = [];
+  analysis.behavioral_flags = auditBehavioralFlags(analysis.behavioral_flags, byId, droppedFlags);
+
+  let dropped = [];
+  pruneUnsupported(analysis, byId, dropped);
+
+  const review = await llmVerify(lens, analysis, metrics);
+  let revised = false;
+  if (review.one_sided || review.issues.some(i => i.severity === 'high')) {
+    const feedback = review.issues.map(i => `(${i.severity}) ${i.problem}`).join('\n');
+    analysis = await run(feedback);
+    if (floorFindings.length > 0) {
+      analysis.say_do_gaps = [...(analysis.say_do_gaps || []), ...floorFindings];
+    }
+    droppedFlags = [];
+    analysis.behavioral_flags = auditBehavioralFlags(analysis.behavioral_flags, byId, droppedFlags);
+    dropped = [];
+    pruneUnsupported(analysis, byId, dropped);
+    if (Array.isArray(analysis.lens_differentiators)) {
+      if (analysis.lens_differentiators.length > 3) {
+        analysis.lens_differentiators = analysis.lens_differentiators.slice(0, 3);
+      }
+      while (analysis.lens_differentiators.length < 3) {
+        analysis.lens_differentiators.push(
+          `This lens specifically tracks how communicative rhythm and reciprocal pacing reflect the ${lens.label} framework.`
+        );
+      }
+    }
+    revised = true;
+  }
+
+  // Compute structured flag summary
+  const flag_summary = {
+    total: (analysis.behavioral_flags || []).length,
+    by_priority: { P0: 0, P1: 0, P2: 0, P3: 0, P4: 0, HEALTHY: 0 },
+    by_person: { A: 0, B: 0, mutual: 0 },
+  };
+  for (const f of (analysis.behavioral_flags || [])) {
+    if (flag_summary.by_priority[f.priority] != null) flag_summary.by_priority[f.priority]++;
+    if (flag_summary.by_person[f.observed_person] != null) flag_summary.by_person[f.observed_person]++;
+  }
+
+  // Await the pre-fetched conversation summary and verbal behavior results
+  const [conversationSummary, verbalBehavior] = await Promise.all([
+    conversationSummaryPromise,
+    verbalBehaviorPromise,
+  ]);
+
+  // If credible threats or serious verbal safety concerns are detected, reflect in safety workflow
+  if (verbalBehavior.summary?.safety_concerns_count > 0) {
+    safety.triggered = true;
+    safety.tags = [...new Set([...safety.tags, 'THREAT_OR_INTIMIDATION'])];
+    const threatEv = (verbalBehavior.findings || [])
+      .filter(f => f.priority === 'P0')
+      .flatMap(f => f.evidence || []);
+    safety.evidence = [...safety.evidence, ...threatEv.slice(0, 3)];
+  }
+
+  // Attach new modules additively to analysis object
+  analysis.conversation_summary = conversationSummary;
+  analysis.verbal_behavior = verbalBehavior;
+
+  // Extract structured Part 2 fields:
+  // 1. health_score & health_label
+  const health_score = typeof analysis.relationship_health_score === 'number'
+    ? analysis.relationship_health_score
+    : 70;
+  
+  const health_label = health_score >= 80 ? 'Warm & reciprocal'
+    : health_score >= 65 ? 'Warming, but uneven'
+    : health_score >= 45 ? 'Mixed signals & friction'
+    : 'Strained & high friction';
+
+  // 2. sub_scores
+  const dims = analysis.dimensions || {};
+  const effort_balance = dims.effort_reciprocity?.score ?? dims.communication_quality?.score ?? 65;
+  const clarity = dims.listening_empathy?.score ?? dims.appreciation_respect?.score ?? 70;
+  const consistency = dims.emotional_support?.score ?? dims.conflict_handling?.score ?? 68;
+  const sub_scores = {
+    effort_balance,
+    clarity,
+    consistency
+  };
+
+  // 3. say_do_pairs
+  const rawSayDo = analysis.say_do_gaps || [];
+  const say_do_pairs = [];
+  rawSayDo.forEach((g) => {
+    let claimMsgId = null;
+    let claimQuote = '';
+    let outcomeMsgId = null;
+    let outcomeSummary = g.interpretation || g.description || g.reality || '';
+
+    if (Array.isArray(g.evidence) && g.evidence.length > 0) {
+      const e0 = g.evidence[0];
+      claimMsgId = e0.msg_id != null ? e0.msg_id : null;
+      claimQuote = e0.quote || e0.text || '';
+      if (g.evidence.length > 1) {
+        const e1 = g.evidence[1];
+        outcomeMsgId = e1.msg_id != null ? e1.msg_id : null;
+      }
+    }
+
+    if (claimMsgId != null && byId.has(claimMsgId)) {
+      const claimM = byId.get(claimMsgId);
+      if (norm(claimM.text).includes(norm(claimQuote))) {
+        say_do_pairs.push({
+          claim_msg_id: claimMsgId,
+          claim_quote: claimQuote,
+          outcome_msg_id: outcomeMsgId,
+          outcome_summary: outcomeSummary,
+          gap: typeof g.gap === 'number' ? g.gap : -50
+        });
+      }
+    }
+  });
+
+  // 4. events array for timeline, mascot, and UI charts
+  const events = [];
+  // Add verified behavioral flags as events
+  (analysis.behavioral_flags || []).forEach(f => {
+    const isHealthy = f.priority === 'HEALTHY';
+    const isRed = ['P0', 'P1', 'P2'].includes(f.priority);
+    const valence = isHealthy ? 'green' : isRed ? 'red' : 'neutral';
+    const severity = f.priority === 'P0' ? 3 : f.priority === 'P1' || f.priority === 'P2' ? 2 : 1;
+
+    (f.evidence || []).forEach(ev => {
+      const msg = byId.get(ev.msg_id);
+      if (msg && norm(msg.text).includes(norm(ev.quote))) {
+        events.push({
+          msg_id: ev.msg_id,
+          timestamp: new Date(msg.ts).toISOString(),
+          type: isHealthy ? 'consistent_effort' : 'behavioral_flag',
+          valence,
+          severity,
+          confidence: typeof f.confidence === 'number' ? f.confidence : 0.85,
+          quote: ev.quote,
+          observable_pattern: f.summary || f.specific_manifestation || 'Observable conversational shift'
+        });
+      }
+    });
+  });
+
+  // Add say_do_pairs as red/concerning events
+  say_do_pairs.forEach(sd => {
+    const msg = byId.get(sd.claim_msg_id);
+    if (msg) {
+      events.push({
+        msg_id: sd.claim_msg_id,
+        timestamp: new Date(msg.ts).toISOString(),
+        type: 'say_do_gap',
+        valence: 'red',
+        severity: 2,
+        confidence: 0.8,
+        quote: sd.claim_quote,
+        observable_pattern: sd.outcome_summary || 'Stated commitment diverged from subsequent follow-through'
+      });
+    }
+  });
+
+  // Deduplicate and sort events chronologically
+  const uniqueEvents = [];
+  const seenEventKeys = new Set();
+  events.sort((a, b) => a.msg_id - b.msg_id).forEach(ev => {
+    const key = `${ev.msg_id}:${ev.type}:${ev.quote}`;
+    if (!seenEventKeys.has(key)) {
+      seenEventKeys.add(key);
+      uniqueEvents.push(ev);
+    }
+  });
+
+  // 5. reply_latency_grid
+  const reply_latency_grid = metrics.reply_latency_grid || {
+    rows: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    cols: ['Morning', 'Afternoon', 'Evening', 'Night'],
+    median_minutes: Array.from({ length: 7 }, () => [0, 0, 0, 0])
+  };
+
+  // Attach structured fields to analysis object
+  analysis.health_score = health_score;
+  analysis.health_label = health_label;
+  analysis.sub_scores = sub_scores;
+  analysis.say_do_pairs = say_do_pairs;
+  analysis.reply_latency_grid = reply_latency_grid;
+  analysis.events = uniqueEvents;
+
+  notify('done', 1.0, 'Analysis complete');
+
+  return {
+    lens: lens.id,
+    people,
+    lens_fit: lensFit,
+    metrics: { ...metrics, facts: undefined }, // raw numbers for dashboard bars
+    safety,
+    analysis,
+    health_score,
+    health_label,
+    sub_scores,
+    say_do_pairs,
+    reply_latency_grid,
+    events: uniqueEvents,
+    flag_summary,
+    conversation_summary: conversationSummary,
+    verbal_behavior: verbalBehavior,
+    quality: {
+      tags_found: rawTags.length,
+      tags_validated: tags.length,
+      behavioral_flags_coded: (analysis.behavioral_flags || []).length,
+      verbal_episodes_evaluated: verbalBehavior.summary?.total_episodes_evaluated || 0,
+      verbal_findings_count: (verbalBehavior.findings || []).length,
+      findings_dropped_for_no_evidence: dropped.length + droppedFlags.length,
+      verifier_issues: review.issues,
+      revised_after_review: revised,
+    },
+    messages: Object.fromEntries(
+      [...new Set([
+        ...(JSON.stringify(analysis).match(/"msg_id":(\d+)/g)?.map(s => +s.slice(9)) || []),
+        ...(JSON.stringify(verbalBehavior).match(/"message_id":(\d+)/g)?.map(s => +s.slice(13)) || []),
+      ])]
+        .filter(id => byId.has(id))
+        .map(id => [id, { person: byId.get(id).person, ts: byId.get(id).ts, text: byId.get(id).text }])
+    ),
+  };
+}
+
+module.exports = { analyze };

@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TANGLE — Business Presentation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --base: #FFF8EE;
+      --surface: #FFFFFF;
+      --tx: #12101B;
+      --tx-secondary: #3C384D;
+      --tx-muted: #5A556B;
+      --bd: #12101B;
+      --shadow: 4px 4px 0px #12101B;
+      --shadow-sm: 2.5px 2.5px 0px #12101B;
+      --shadow-lg: 7px 6px 0px #12101B;
+      --pink: #FF4D8D;
+      --purple: #8B3DFF;
+      --lavender: #E9D8FD;
+      --pink-soft: #FFE4EE;
+      --mint: #16C784;
+      --mint-soft: #DCFCE7;
+      --yellow: #FFD84D;
+      --yellow-soft: #FEF3C7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--base);
+      background-image: radial-gradient(rgba(18, 16, 27, 0.065) 1.2px, transparent 1.2px);
+      background-size: 20px 20px;
+      color: var(--tx);
+      font-family: 'Plus Jakarta Sans', 'Space Grotesk', -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, .display-font {
+      font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+      letter-spacing: -0.025em;
+    }
+
+    /* Soft Pastel Corner Clouds matching Reference */
+    .ambient-bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+    .cloud {
+      position: absolute; border-radius: 50%; filter: blur(44px); opacity: 0.72;
+      animation: cloudFloat 14s ease-in-out infinite alternate;
+    }
+    .cloud-tr { width: 340px; height: 280px; background: radial-gradient(circle, #E2C6FF, #F8D7FF); top: -70px; right: -60px; }
+    .cloud-bl { width: 320px; height: 240px; background: radial-gradient(circle, #FFD6EC, #E9D5FF); bottom: -85px; left: -60px; animation-delay: -5s; }
+    .cloud-br { width: 340px; height: 240px; background: radial-gradient(circle, #F5C6FF, #FFDCEB); bottom: -90px; right: -40px; animation-delay: -2s; }
+    @keyframes cloudFloat {
+      from { transform: translate(0, 0) scale(1); }
+      to { transform: translate(16px, -12px) scale(1.05); }
+    }
+
+    /* Topbar Header matching Slide 1 Reference */
+    .topbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 60px; z-index: 20;
+      padding: 0 34px;
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(255, 248, 238, 0.88);
+      backdrop-filter: blur(6px);
+      border-bottom: 1.5px solid rgba(18, 16, 27, 0.08);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, #FF4D8D, #8B3DFF);
+      border: 2px solid var(--bd);
+      box-shadow: var(--shadow-sm);
+      color: #FFFFFF; font-weight: 800; font-size: 16px;
+      display: grid; place-items: center;
+      font-family: 'Bricolage Grotesque', sans-serif;
+    }
+    .brand-name { font-weight: 800; font-size: 17px; letter-spacing: 0.03em; color: var(--tx); }
+    .brand-divider { width: 1.5px; height: 16px; background: rgba(18, 16, 27, 0.22); margin: 0 3px; }
+    .brand-sub { font-size: 11px; font-weight: 700; color: var(--purple); letter-spacing: 0.06em; text-transform: uppercase; }
+
+    .progress-pill {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--surface);
+      border: 2px solid var(--bd);
+      box-shadow: var(--shadow-sm);
+      padding: 6px 12px; border-radius: 999px;
+    }
+    .dot {
+      width: 7px; height: 7px; border-radius: 999px;
+      background: rgba(18, 16, 27, 0.18); cursor: pointer;
+      transition: all 0.25s ease;
+    }
+    .dot.active { width: 22px; background: linear-gradient(90deg, #FF4D8D, #8B3DFF); }
+
+    /* Stage & Slides */
+    .stage {
+      position: relative; z-index: 5; width: 100%; height: 100%;
+      padding: 66px 46px 64px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .slide {
+      position: absolute; inset: 66px 46px 64px;
+      display: flex; flex-direction: column; justify-content: center;
+      opacity: 0; pointer-events: none; transform: translateY(12px);
+      transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .slide.active { opacity: 1; pointer-events: auto; transform: translateY(0); }
+
+    .card {
+      background: var(--surface);
+      border: 2.5px solid var(--bd);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+    }
+    .hl-grad {
+      background: linear-gradient(90deg, #FF4D8D 0%, #9333EA 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .ref-title {
+      font-size: clamp(32px, 3.5vw, 44px);
+      font-weight: 800; line-height: 1.08; text-align: center;
+    }
+
+    /* Slide 1 Specific Reference Styling */
+    .s1-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: linear-gradient(90deg, #FFE14D, #FFD02F);
+      border: 2px solid var(--bd);
+      box-shadow: var(--shadow-sm);
+      border-radius: 999px;
+      padding: 5px 15px;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+    }
+    .s1-phone {
+      width: 286px;
+      background: var(--surface);
+      border: 3px solid var(--bd);
+      border-radius: 28px;
+      box-shadow: 9px 7px 0px var(--bd);
+      padding: 18px 16px;
+      transform: perspective(900px) rotateY(-6deg) rotateZ(0.8deg);
+    }
+
+    /* Soft Cloud Stage */
+    .soft-cloud {
+      width: 280px; height: 68px; margin: -28px auto 0;
+      background: radial-gradient(ellipse at center, rgba(255, 200, 230, 0.85), rgba(226, 198, 255, 0.55) 60%, transparent 75%);
+      border-radius: 50%; filter: blur(8px);
+    }
+
+    /* Proportional Glossy 3D Spheres (Slides 6 & 7) */
+    .sphere {
+      border-radius: 50%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      border: 2.5px solid var(--bd);
+      box-shadow: var(--shadow);
+      position: relative;
+    }
+    .sphere.pink { background: radial-gradient(circle at 30% 25%, #FF94BC, #FF4D8D 65%, #D61F69 100%); color: #FFFFFF; }
+    .sphere.purple { background: radial-gradient(circle at 30% 25%, #C4A5FF, #8B3DFF 65%, #5B21B6 100%); color: #FFFFFF; }
+    .sphere.yellow { background: radial-gradient(circle at 30% 25%, #FFF099, #FFD84D 68%, #F59E0B 100%); color: #12101B; }
+
+    /* Slide 8 Trapezoid Funnel */
+    .trap-row { display: grid; grid-template-columns: 390px 1fr; gap: 22px; align-items: center; }
+    .trap-wrap { display: flex; justify-content: center; }
+    .trap-shape {
+      height: 50px; display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 13.5px;
+      clip-path: polygon(0% 0%, 100% 0%, 91% 100%, 9% 100%);
+      filter: drop-shadow(0 4px 0 #12101B);
+    }
+    .pct-circle {
+      width: 46px; height: 46px; border-radius: 50%; flex: none;
+      background: var(--surface); border: 2.5px solid var(--bd); box-shadow: var(--shadow-sm);
+      display: grid; place-items: center; font-weight: 800; font-size: 12.5px;
+    }
+
+    /* Slide 9 Laptop Showcase */
+    .laptop-shell {
+      max-width: 780px; margin: 0 auto;
+      background: var(--surface);
+      border: 3px solid var(--bd);
+      border-radius: 20px;
+      box-shadow: var(--shadow-lg);
+      padding: 10px 14px 14px;
+    }
+    .laptop-screen {
+      position: relative; height: 320px;
+      background: #FFF8EE;
+      border: 2px solid var(--bd);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .showcase-slide {
+      position: absolute; inset: 0;
+      display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center;
+      padding: 14px 26px;
+      opacity: 0; transform: translateX(24px);
+      transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+    .showcase-slide.active { opacity: 1; transform: translateX(0); pointer-events: auto; }
+    .showcase-slide img {
+      height: 294px; width: auto; background: transparent;
+    }
+
+    /* Slide 10 3-Month (12-Week) 2-Track Gantt */
+    .gantt-grid { display: grid; grid-template-columns: 272px repeat(12, 1fr); }
+    .gantt-track-hdr {
+      grid-column: 1 / 14;
+      padding: 6px 8px 4px;
+      font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+      color: var(--purple); background: rgba(233, 216, 253, 0.35);
+      border-top: 1.5px solid rgba(18, 16, 27, 0.14);
+      display: flex; align-items: center; gap: 7px;
+    }
+    .gantt-wk {
+      font-size: 10.5px; font-weight: 800; text-align: center; padding: 4px 2px;
+      border-left: 1px dashed rgba(18, 16, 27, 0.14); color: var(--tx-muted);
+    }
+    .gantt-cell {
+      padding: 4px 3px; border-top: 1px solid rgba(18, 16, 27, 0.07);
+      border-left: 1px dashed rgba(18, 16, 27, 0.1);
+      display: flex; align-items: center;
+    }
+    .gantt-bar {
+      width: 100%; height: 20px; border-radius: 999px; border: 2px solid var(--bd); box-shadow: 2px 2px 0px var(--bd);
+      display: flex; align-items: center; justify-content: center; padding: 0 8px;
+      font-size: 9.5px; font-weight: 800; transform-origin: left; white-space: nowrap;
+    }
+    .bar-mkt { background: var(--pink); color: #FFFFFF; }
+    .bar-mkt2 { background: var(--purple); color: #FFFFFF; }
+    .bar-done { background: var(--mint); color: #FFFFFF; }
+    .bar-prog { background: var(--yellow); color: var(--tx); }
+    .bar-plan { background: var(--lavender); color: var(--purple); }
+
+    /* Animations */
+    @keyframes fadeUpIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes popScale { from { opacity: 0; transform: scale(0.78); } to { opacity: 1; transform: scale(1); } }
+    @keyframes floatGentle { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+    @keyframes arrowDraw { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes barGrow { from { transform: scaleX(0); opacity: 0.35; } to { transform: scaleX(1); opacity: 1; } }
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(139, 61, 255, 0.25), var(--shadow); }
+      50% { box-shadow: 0 0 0 12px rgba(139, 61, 255, 0.08), var(--shadow-lg); }
+    }
+    @keyframes floatHeart { 0%, 100% { transform: translateY(0px) rotate(-6deg); } 50% { transform: translateY(-10px) rotate(6deg); } }
+
+    @keyframes dashFlow { to { stroke-dashoffset: -24; } }
+    .slide.active .anim-up { animation: fadeUpIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .slide.active .bubble-pop { animation: popScale 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .slide.active .arrow-in { animation: arrowDraw 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .slide.active .gantt-bar { animation: barGrow 0.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .slide.active .mascot-float { animation: floatGentle 3.4s ease-in-out infinite; }
+    .slide.active .ai-pulse { animation: pulseRing 2.6s ease-in-out infinite; }
+
+    .d1 { animation-delay: 0.06s; }
+    .d2 { animation-delay: 0.16s; }
+    .d3 { animation-delay: 0.26s; }
+    .d4 { animation-delay: 0.36s; }
+    .d5 { animation-delay: 0.46s; }
+    .d6 { animation-delay: 0.56s; }
+
+    body.instant-render .slide { transition: none !important; }
+    body.instant-render .anim-up,
+    body.instant-render .bubble-pop,
+    body.instant-render .arrow-in,
+    body.instant-render .gantt-bar { animation: none !important; opacity: 1 !important; transform: none !important; }
+
+    /* Bottom Controls */
+    .bottom-controls {
+      position: fixed; bottom: 16px; right: 28px; z-index: 25;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .slide-counter {
+      background: var(--surface); border: 2px solid var(--bd); box-shadow: var(--shadow-sm);
+      border-radius: 999px; padding: 5px 13px; font-size: 12px; font-weight: 800;
+    }
+    .nav-btn {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: var(--surface); border: 2px solid var(--bd); box-shadow: var(--shadow-sm);
+      font-size: 17px; font-weight: 800; cursor: pointer; display: grid; place-items: center;
+    }
+    .nav-btn.primary { background: var(--yellow); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg">
+    <div class="cloud cloud-tr"></div>
+    <div class="cloud cloud-bl"></div>
+    <div class="cloud cloud-br"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">T</div>
+      <div class="brand-name">TANGLE</div>
+      <div class="brand-divider"></div>
+      <div class="brand-sub">Relationship Intelligence OS</div>
+    </div>
+    <div class="progress-pill" id="progressDots"></div>
+  </header>
+
+  <main class="stage">
+    <!-- 01 OPENING SLIDE (Matches media_1795771465359_f61a7cab.jpg) -->
+    <section class="slide active" data-slide="1">
+      <div style="display:grid;grid-template-columns:1.22fr 0.78fr;gap:38px;align-items:center;max-width:1130px;margin:0 auto;">
+        <div>
+          <div class="s1-badge anim-up d1" style="margin-bottom:18px;">
+            <span style="width:9px;height:9px;border-radius:50%;background:#FF4D8D;display:inline-block;"></span>
+            INVESTOR BRIEFING &amp; DEPLOYMENT STRATEGY
+          </div>
+
+          <div style="position:relative;display:inline-block;">
+            <h1 class="display-font anim-up d2" style="font-size:clamp(40px,4.5vw,56px);font-weight:800;line-height:1.03;margin-bottom:14px;">
+              Your Chats. Your Clarity.<br/>
+              <span class="hl-grad">Rebuilt as Relationship<br/>Intelligence.</span>
+            </h1>
+            <svg class="anim-up d2" width="38" height="38" viewBox="0 0 38 38" style="position:absolute;top:-14px;right:-26px;">
+              <path d="M8 24 L18 8 M16 28 L30 16 M20 34 L34 30" stroke="#FBBF24" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+          </div>
+
+          <div class="anim-up d2" style="height:2.5px;width:100%;max-width:520px;background:linear-gradient(90deg,#FF4D8D,#FBBF24);border-radius:99px;margin-bottom:16px;"></div>
+
+          <p class="anim-up d3" style="font-size:15px;line-height:1.55;color:var(--tx-secondary);max-width:570px;margin-bottom:24px;">
+            TANGLE transforms raw WhatsApp chat exports into structured behavioral telemetry — combining deterministic pacing metrics, Say-Do gap detection, Flag Radar, and an evidence-grounded AI Advisor.
+          </p>
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;">
+            <div class="card anim-up d3" style="padding:13px 14px;">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                <span style="font-size:20px;">👥</span>
+                <span style="font-size:20px;font-weight:800;">96.0M+</span>
+              </div>
+              <div style="font-size:11px;color:var(--tx-muted);font-weight:600;">Target Users Across 4 Lenses</div>
+            </div>
+
+            <div class="card anim-up d4" style="padding:13px 14px;">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                <span style="font-size:20px;">🎫</span>
+                <span style="font-size:18px;font-weight:800;">PKR 100 / 500</span>
+              </div>
+              <div style="font-size:11px;color:var(--tx-muted);font-weight:600;line-height:1.3;">1st Free • Extra Chat &amp; AI Advisor</div>
+            </div>
+
+            <div class="card anim-up d4" style="padding:13px 14px;">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                <span style="font-size:20px;">⭐</span>
+                <span style="font-size:20px;font-weight:800;">3 Key</span>
+              </div>
+              <div style="font-size:11px;color:var(--tx-muted);font-weight:600;">High-Yield User Segments</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:center;position:relative;" class="anim-up d2">
+          <div class="s1-phone">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+              <span style="font-weight:800;font-size:12px;letter-spacing:0.04em;color:var(--purple);">TANGLE LIVE</span>
+              <span style="background:var(--mint-soft);color:#065F46;border:1.5px solid var(--bd);border-radius:999px;padding:2px 10px;font-size:10px;font-weight:800;">STRONG</span>
+            </div>
+
+            <div style="position:relative;width:120px;height:120px;margin:0 auto 16px;">
+              <div style="width:120px;height:120px;border-radius:50%;border:9px solid var(--mint);box-shadow:3px 3px 0px var(--bd);display:flex;flex-direction:column;align-items:center;justify-content:center;background:#FFFFFF;">
+                <div style="font-size:32px;font-weight:800;line-height:1;">78</div>
+                <div style="font-size:9px;font-weight:800;color:var(--tx-muted);letter-spacing:0.04em;">HEALTH SCORE</div>
+              </div>
+              <svg width="28" height="28" viewBox="0 0 28 28" style="position:absolute;top:-4px;right:-24px;">
+                <path d="M4 12 L16 4 M6 19 L22 14 M8 25 L19 25" stroke="#FF4D8D" stroke-width="3" stroke-linecap="round"/>
+              </svg>
+            </div>
+
+            <div style="background:var(--mint-soft);border-radius:12px;padding:11px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;">
+              <div>
+                <div style="font-size:12px;font-weight:800;color:#065F46;margin-bottom:2px;">🛡️ Green Flag Energy</div>
+                <div style="font-size:10.5px;color:var(--tx-secondary);line-height:1.3;">Balanced effort &amp; good communication patterns.</div>
+              </div>
+              <span style="font-size:16px;font-weight:700;color:var(--tx-muted);">›</span>
+            </div>
+
+            <div style="background:var(--pink-soft);border-radius:12px;padding:11px 12px;display:flex;align-items:center;justify-content:space-between;">
+              <div>
+                <div style="font-size:12px;font-weight:800;color:#9D174D;margin-bottom:2px;">✦ AI Advisor (PKR 500)</div>
+                <div style="font-size:10.5px;color:var(--tx-secondary);line-height:1.3;">"Ask anything anchored to message receipts."</div>
+              </div>
+              <span style="font-size:16px;font-weight:700;color:var(--tx-muted);">›</span>
+            </div>
+          </div>
+
+          <div style="position:absolute;bottom:-18px;right:-10px;" class="mascot-float">
+            <img src="presentation-assets/light_happy_star.png" alt="TANGLE Star" style="width:116px;height:auto;filter:drop-shadow(0 8px 14px rgba(18,16,27,0.18));" />
+            <svg width="24" height="24" viewBox="0 0 24 24" style="position:absolute;top:-12px;right:8px;">
+              <path d="M4 18 L10 4 M14 19 L22 10" stroke="#FBBF24" stroke-width="3.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 THE PROBLEM (Matches Panel 02) -->
+    <section class="slide" data-slide="2">
+      <div style="max-width:940px;margin:0 auto;text-align:center;">
+        <h2 class="display-font ref-title anim-up d1" style="margin-bottom:8px;">
+          The <span class="hl-grad">Problem</span>
+        </h2>
+
+        <div class="anim-up d1" style="margin-bottom:14px;">
+          <div style="position:relative;display:inline-flex;align-items:center;justify-content:center;">
+            <span style="position:absolute;top:4px;left:-46px;font-size:32px;font-weight:800;color:#12101B;transform:rotate(-16deg);">?</span>
+            <span style="position:absolute;top:44px;left:-24px;font-size:20px;font-weight:800;color:var(--pink);transform:rotate(-10deg);">?</span>
+            <img src="presentation-assets/devil_confused_slide2.png" alt="Confused TANGLE Devil" class="mascot-float" style="width:176px;height:176px;object-fit:contain;position:relative;z-index:2;filter:drop-shadow(0 10px 16px rgba(18,16,27,0.16));" />
+            <span style="position:absolute;top:2px;right:-42px;font-size:32px;font-weight:800;color:#12101B;transform:rotate(14deg);">?</span>
+            <span style="position:absolute;top:40px;right:-22px;font-size:20px;font-weight:800;color:var(--purple);transform:rotate(12deg);">?</span>
+          </div>
+          <div class="soft-cloud"></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;max-width:860px;margin:0 auto;">
+          <div class="card anim-up d2" style="padding:20px 16px;text-align:center;">
+            <div style="width:46px;height:46px;margin:0 auto 10px;border-radius:14px;background:var(--lavender);border:2px solid var(--bd);display:grid;place-items:center;font-size:22px;">🌀</div>
+            <h3 style="font-size:16px;font-weight:800;margin-bottom:5px;">Overthinking<br/>Every Message</h3>
+            <p style="font-size:12px;line-height:1.4;color:var(--tx-muted);">Rereading messages, wondering what they really meant.</p>
+          </div>
+
+          <div class="card anim-up d3" style="padding:20px 16px;text-align:center;">
+            <div style="width:46px;height:46px;margin:0 auto 10px;border-radius:14px;background:var(--purple);color:#FFF;border:2px solid var(--bd);display:grid;place-items:center;font-size:22px;font-weight:800;">?</div>
+            <h3 style="font-size:16px;font-weight:800;margin-bottom:5px;">Mixed<br/>Signals</h3>
+            <p style="font-size:12px;line-height:1.4;color:var(--tx-muted);">Words and actions don't match, leaving you unsure.</p>
+          </div>
+
+          <div class="card anim-up d4" style="padding:20px 16px;text-align:center;">
+            <div style="width:46px;height:46px;margin:0 auto 10px;border-radius:14px;background:var(--pink-soft);border:2px solid var(--bd);display:grid;place-items:center;font-size:22px;">💔</div>
+            <h3 style="font-size:16px;font-weight:800;margin-bottom:5px;">Repeating<br/>Patterns</h3>
+            <p style="font-size:12px;line-height:1.4;color:var(--tx-muted);">The same misunderstandings keep happening again.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 THE SOLUTION (Matches Panel 03: Cute heart peeking over glowing card + 4-stage flow) -->
+    <section class="slide" data-slide="3">
+      <div style="max-width:980px;margin:0 auto;text-align:center;">
+        <h2 class="display-font ref-title anim-up d1" style="font-size:clamp(26px,2.9vw,36px);margin-bottom:8px;">
+          From Confusing Conversations to <span class="hl-grad">Clear Understanding</span>
+        </h2>
+
+        <!-- Cute Heart Mascot Peeking Over the Visual Flow Card -->
+        <div class="anim-up d1" style="margin-bottom:-24px;position:relative;z-index:2;">
+          <img src="presentation-assets/mascot_light_signin.png" alt="Cute TANGLE Heart" class="mascot-float" style="width:128px;height:auto;filter:drop-shadow(0 8px 14px rgba(18,16,27,0.16));" />
+        </div>
+
+        <div class="card anim-up d2" style="padding:32px 24px 22px;background:linear-gradient(180deg,#FFFFFF 0%,#F9F3FF 100%);margin-bottom:16px;">
+          <div style="display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;gap:10px;align-items:center;">
+            <div class="card anim-up d2" style="padding:14px 10px;box-shadow:var(--shadow-sm);">
+              <div style="font-size:24px;margin-bottom:6px;">💬</div>
+              <div style="font-size:12.5px;font-weight:800;">Conversations &amp; Messages</div>
+            </div>
+            <div class="arrow-in d3" style="font-size:20px;font-weight:800;color:var(--purple);">→</div>
+            <div class="card anim-up d3" style="padding:14px 10px;background:var(--lavender);box-shadow:var(--shadow-sm);">
+              <div style="font-size:24px;margin-bottom:6px;">🧠</div>
+              <div style="font-size:12.5px;font-weight:800;">AI Relationship Analysis</div>
+            </div>
+            <div class="arrow-in d4" style="font-size:20px;font-weight:800;color:var(--purple);">→</div>
+            <div class="card anim-up d4" style="padding:14px 10px;background:var(--yellow-soft);box-shadow:var(--shadow-sm);">
+              <div style="font-size:24px;margin-bottom:6px;">📊</div>
+              <div style="font-size:12.5px;font-weight:800;">Clear, Structured Insights</div>
+            </div>
+            <div class="arrow-in d5" style="font-size:20px;font-weight:800;color:var(--mint);">→</div>
+            <div class="card anim-up d5 ai-pulse" style="padding:14px 10px;background:var(--mint-soft);box-shadow:var(--shadow-sm);">
+              <div style="font-size:24px;margin-bottom:6px;">✨</div>
+              <div style="font-size:12.5px;font-weight:800;">Actionable Guidance</div>
+            </div>
+          </div>
+        </div>
+
+        <p class="anim-up d4" style="font-size:14.5px;font-weight:700;color:var(--tx-secondary);max-width:740px;margin:0 auto;line-height:1.45;">
+          TANGLE turns complex conversations into meaningful insights, helping people understand relationship dynamics and make more informed decisions.
+        </p>
+      </div>
+    </section>
+
+    <!-- 04 AI READS BETWEEN THE LINES (Matches Panel 04: 2x2 cards around central AI orb) -->
+    <section class="slide" data-slide="4">
+      <div style="max-width:980px;margin:0 auto;text-align:center;">
+        <h2 class="display-font ref-title anim-up d1" style="margin-bottom:24px;">
+          AI reads <span class="hl-grad">between</span> the lines.
+        </h2>
+
+        <div style="display:grid;grid-template-columns:1fr 220px 1fr;gap:24px;align-items:center;position:relative;">
+          <!-- Curved Workflow Connector Lines (matching reference) -->
+          <svg viewBox="0 0 980 276" fill="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;">
+            <defs>
+              <linearGradient id="wfGradL" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#FF4D8D"/><stop offset="100%" stop-color="#8B3DFF"/>
+              </linearGradient>
+              <linearGradient id="wfGradR" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#8B3DFF"/><stop offset="100%" stop-color="#16C784"/>
+              </linearGradient>
+            </defs>
+            <!-- Top-Left to AI Orb -->
+            <path d="M 352 68 C 392 68, 386 112, 412 118" stroke="url(#wfGradL)" stroke-width="2.6" stroke-dasharray="6 5" style="animation:dashFlow 1.4s linear infinite;"/>
+            <circle cx="352" cy="68" r="4.5" fill="#FF4D8D" stroke="#12101B" stroke-width="1.5"/>
+            <circle cx="412" cy="118" r="4.5" fill="#8B3DFF" stroke="#12101B" stroke-width="1.5"/>
+
+            <!-- Bottom-Left to AI Orb -->
+            <path d="M 352 208 C 392 208, 386 164, 412 158" stroke="url(#wfGradL)" stroke-width="2.6" stroke-dasharray="6 5" style="animation:dashFlow 1.4s linear infinite;"/>
+            <circle cx="352" cy="208" r="4.5" fill="#F59E0B" stroke="#12101B" stroke-width="1.5"/>
+            <circle cx="412" cy="158" r="4.5" fill="#8B3DFF" stroke="#12101B" stroke-width="1.5"/>
+
+            <!-- AI Orb to Top-Right -->
+            <path d="M 568 118 C 594 112, 588 68, 628 68" stroke="url(#wfGradR)" stroke-width="2.6" stroke-dasharray="6 5" style="animation:dashFlow 1.4s linear infinite;"/>
+            <circle cx="568" cy="118" r="4.5" fill="#8B3DFF" stroke="#12101B" stroke-width="1.5"/>
+            <circle cx="628" cy="68" r="4.5" fill="#FF4D8D" stroke="#12101B" stroke-width="1.5"/>
+
+            <!-- AI Orb to Bottom-Right -->
+            <path d="M 568 158 C 594 164, 588 208, 628 208" stroke="url(#wfGradR)" stroke-width="2.6" stroke-dasharray="6 5" style="animation:dashFlow 1.4s linear infinite;"/>
+            <circle cx="568" cy="158" r="4.5" fill="#8B3DFF" stroke="#12101B" stroke-width="1.5"/>
+            <circle cx="628" cy="208" r="4.5" fill="#16C784" stroke="#12101B" stroke-width="1.5"/>
+          </svg>
+
+          <div style="display:grid;gap:28px;position:relative;z-index:2;">
+            <div class="card anim-up d2" style="padding:18px 18px;text-align:left;">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <span style="width:34px;height:34px;border-radius:10px;background:var(--lavender);border:2px solid var(--bd);display:grid;place-items:center;font-size:17px;">📈</span>
+                <b style="font-size:15.5px;">Behavioural Patterns</b>
+              </div>
+              <p style="font-size:12px;color:var(--tx-muted);line-height:1.4;">Detects pursue-withdraw cycles, reply shifts &amp; effort balance.</p>
+            </div>
+
+            <div class="card anim-up d3" style="padding:18px 18px;text-align:left;">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <span style="width:34px;height:34px;border-radius:10px;background:var(--yellow-soft);border:2px solid var(--bd);display:grid;place-items:center;font-size:17px;">💬</span>
+                <b style="font-size:15.5px;">Communication Context</b>
+              </div>
+              <p style="font-size:12px;color:var(--tx-muted);line-height:1.4;">Evaluates tone, warmth &amp; Say-Do follow-through over time.</p>
+            </div>
+          </div>
+
+          <div class="anim-up d2" style="display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;z-index:2;">
+            <div class="ai-pulse" style="width:184px;height:184px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#C4A5FF,#8B3DFF 70%,#5B21B6 100%);border:3px solid var(--bd);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#FFFFFF;">
+              <div style="font-size:46px;font-weight:800;line-height:1;font-family:'Bricolage Grotesque',sans-serif;">AI</div>
+              <div style="font-size:10.5px;font-weight:800;letter-spacing:0.08em;margin-top:4px;background:var(--yellow);color:var(--tx);padding:2px 10px;border-radius:999px;border:1.5px solid var(--bd);">TANGLE ENGINE</div>
+            </div>
+          </div>
+
+          <div style="display:grid;gap:28px;position:relative;z-index:2;">
+            <div class="card anim-up d4" style="padding:18px 18px;text-align:left;">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <span style="width:34px;height:34px;border-radius:10px;background:var(--pink-soft);border:2px solid var(--bd);display:grid;place-items:center;font-size:17px;">🧭</span>
+                <b style="font-size:15.5px;">Relationship Dynamics</b>
+              </div>
+              <p style="font-size:12px;color:var(--tx-muted);line-height:1.4;">Calibrated across 8 lenses: Dating, Spouses, Ex, Friends &amp; Work.</p>
+            </div>
+
+            <div class="card anim-up d5" style="padding:18px 18px;text-align:left;">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <span style="width:34px;height:34px;border-radius:10px;background:var(--mint-soft);border:2px solid var(--bd);display:grid;place-items:center;font-size:17px;">💡</span>
+                <b style="font-size:15.5px;">Research-Backed Indicators</b>
+              </div>
+              <p style="font-size:12px;color:var(--tx-muted);line-height:1.4;">Grounded in psychology &amp; anchored to exact message receipts.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 FEATURES (Matches Panel 05: Star mascot ABOVE 3 real app phones + 3+2 feature cards below) -->
+    <section class="slide" data-slide="5">
+      <div style="max-width:1000px;margin:0 auto;text-align:center;">
+        <h2 class="display-font ref-title anim-up d1" style="margin-bottom:6px;">Features</h2>
+
+        <!-- Star Mascot ABOVE the 3-phone fan -->
+        <div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;">
+          <img src="presentation-assets/light_happy_star.png" alt="TANGLE Star" class="mascot-float anim-up d1" style="width:94px;height:auto;margin-bottom:-24px;z-index:1;filter:drop-shadow(0 6px 12px rgba(18,16,27,0.18));" />
+          <div class="anim-up d2" style="display:flex;align-items:center;justify-content:center;gap:10px;position:relative;z-index:2;margin-bottom:14px;">
+            <img src="presentation-assets/app_screens/screen_flags.png" alt="Flags" style="width:118px;background:transparent;transform:rotate(-7deg) translateY(8px);" />
+            <img src="presentation-assets/app_screens/screen_summary.png" alt="Summary" style="width:138px;background:transparent;z-index:3;" />
+            <img src="presentation-assets/app_screens/screen_advisor.png" alt="Advisor" style="width:118px;background:transparent;transform:rotate(7deg) translateY(8px);" />
+          </div>
+        </div>
+
+        <!-- 3 + 2 Feature Cards Below -->
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:860px;margin:0 auto 10px;">
+          <div class="card anim-up d3" style="padding:10px 12px;display:flex;align-items:center;gap:10px;text-align:left;">
+            <span style="font-size:20px;">📊</span>
+            <div><b style="font-size:13px;">Summary &amp; Health Score</b><div style="font-size:10.5px;color:var(--tx-muted);">Score gauge &amp; insights</div></div>
+          </div>
+          <div class="card anim-up d4" style="padding:10px 12px;display:flex;align-items:center;gap:10px;text-align:left;">
+            <span style="font-size:20px;">🚩</span>
+            <div><b style="font-size:13px;">Flags &amp; Patterns Radar</b><div style="font-size:10.5px;color:var(--tx-muted);">Green &amp; red flag receipts</div></div>
+          </div>
+          <div class="card anim-up d5" style="padding:10px 12px;display:flex;align-items:center;gap:10px;text-align:left;">
+            <span style="font-size:20px;">⚖️</span>
+            <div><b style="font-size:13px;">You vs Them Comparison</b><div style="font-size:10.5px;color:var(--tx-muted);">Effort &amp; pacing bars</div></div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;max-width:570px;margin:0 auto;">
+          <div class="card anim-up d5" style="padding:10px 12px;display:flex;align-items:center;gap:10px;text-align:left;">
+            <span style="font-size:20px;">🤖</span>
+            <div><b style="font-size:13px;">AI Relationship Advisor</b><div style="font-size:10.5px;color:var(--tx-muted);">Evidence-grounded chat Q&amp;A</div></div>
+          </div>
+          <div class="card anim-up d6" style="padding:10px 12px;display:flex;align-items:center;gap:10px;text-align:left;">
+            <span style="font-size:20px;">📄</span>
+            <div><b style="font-size:13px;">Action Plan &amp; PDF Export</b><div style="font-size:10.5px;color:var(--tx-muted);">3-step checklist &amp; export</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 TARGET MARKET (Matches Panel 06: 3 proportional spheres + taglines + cute heart bottom-right) -->
+    <section class="slide" data-slide="6">
+      <div style="max-width:1020px;margin:0 auto;text-align:center;position:relative;">
+        <h2 class="display-font ref-title anim-up d1" style="margin-bottom:26px;">
+          Target <span class="hl-grad">Market</span>
+        </h2>
+
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px;align-items:end;max-width:920px;margin:0 auto;">
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div class="sphere pink bubble-pop d1" style="width:210px;height:210px;margin-bottom:12px;">
+              <div style="font-size:44px;font-weight:800;line-height:1;" class="count-up" data-target="48" data-suffix="M">48M</div>
+            </div>
+            <div style="font-size:15px;font-weight:800;margin-bottom:4px;">Modern Daters</div>
+            <div class="anim-up d3" style="font-size:12px;color:var(--tx-muted);max-width:220px;">"Decode mixed signals before you overthink."</div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div class="sphere purple bubble-pop d2" style="width:170px;height:170px;margin-bottom:12px;">
+              <div style="font-size:36px;font-weight:800;line-height:1;" class="count-up" data-target="28" data-suffix="M">28M</div>
+            </div>
+            <div style="font-size:15px;font-weight:800;margin-bottom:4px;">Committed Couples</div>
+            <div class="anim-up d4" style="font-size:12px;color:var(--tx-muted);max-width:220px;">"Understand patterns. Build stronger connections."</div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div class="sphere yellow bubble-pop d3" style="width:142px;height:142px;margin-bottom:12px;">
+              <div style="font-size:30px;font-weight:800;line-height:1;" class="count-up" data-target="20" data-suffix="M">20M</div>
+            </div>
+            <div style="font-size:15px;font-weight:800;margin-bottom:4px;">Friends &amp; Work</div>
+            <div class="anim-up d5" style="font-size:12px;color:var(--tx-muted);max-width:220px;">"Make sense of everyday relationship dynamics."</div>
+          </div>
+        </div>
+
+        <img src="presentation-assets/mascot_light_signin.png" alt="Cute TANGLE Heart" class="mascot-float anim-up d4" style="position:absolute;bottom:-68px;right:-118px;width:126px;height:auto;filter:drop-shadow(0 10px 16px rgba(18,16,27,0.18));" />
+      </div>
+    </section>
+
+    <!-- 07 REVENUE SCENARIOS (Matches Panel 07: 3 spheres + Total Revenue card + happy star bottom-right) -->
+    <section class="slide" data-slide="7">
+      <div style="max-width:1000px;margin:0 auto;text-align:center;position:relative;">
+        <h2 class="display-font ref-title anim-up d1" style="margin-bottom:24px;">
+          Revenue <span class="hl-grad">Scenarios</span>
+        </h2>
+
+        <div style="display:flex;align-items:flex-end;justify-content:center;gap:28px;margin-bottom:24px;">
+          <div style="text-align:center;">
+            <div class="sphere pink bubble-pop d1" style="width:162px;height:162px;margin:0 auto 10px;">
+              <div style="font-size:11px;font-weight:800;">PKR</div>
+              <div style="font-size:32px;font-weight:800;line-height:1;" class="count-up" data-target="24" data-suffix="M">24M</div>
+              <div style="font-size:11px;font-weight:700;">/month</div>
+            </div>
+            <div style="font-size:14px;font-weight:800;">Modern Daters</div>
+            <div style="font-size:11.5px;color:var(--tx-muted);">Extra Chats (PKR 100)</div>
+          </div>
+
+          <div style="text-align:center;">
+            <div class="sphere purple bubble-pop d2" style="width:206px;height:206px;margin:0 auto 10px;">
+              <div style="font-size:12px;font-weight:800;">PKR</div>
+              <div style="font-size:40px;font-weight:800;line-height:1;" class="count-up" data-target="70" data-suffix="M">70M</div>
+              <div style="font-size:12px;font-weight:700;">/month</div>
+            </div>
+            <div style="font-size:14px;font-weight:800;">Committed Couples</div>
+            <div style="font-size:11.5px;color:var(--tx-muted);">AI Advisor (PKR 500)</div>
+          </div>
+
+          <div style="text-align:center;">
+            <div class="sphere yellow bubble-pop d3" style="width:138px;height:138px;margin:0 auto 10px;">
+              <div style="font-size:10.5px;font-weight:800;">PKR</div>
+              <div style="font-size:26px;font-weight:800;line-height:1;" class="count-up" data-target="10" data-suffix="M">10M</div>
+              <div style="font-size:10.5px;font-weight:700;">/month</div>
+            </div>
+            <div style="font-size:14px;font-weight:800;">Friends &amp; Work</div>
+            <div style="font-size:11.5px;color:var(--tx-muted);">Extra Chats (PKR 100)</div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:center;gap:28px;">
+          <div class="card anim-up d4" style="padding:14px 26px;display:inline-flex;align-items:center;gap:14px;background:var(--surface);">
+            <span style="font-size:28px;">📈</span>
+            <div style="text-align:left;">
+              <div style="font-size:16px;font-weight:800;">Total Revenue: <span class="hl-grad">PKR 104M/month</span></div>
+              <div style="font-size:11.5px;color:var(--tx-muted);">Illustrative projection assuming <b>0.5% adoption</b> across segments</div>
+            </div>
+          </div>
+        </div>
+
+        <img src="presentation-assets/light_happy_star.png" alt="Celebrating Star Mascot" class="mascot-float anim-up d5" style="position:absolute;bottom:-32px;right:-108px;width:128px;height:auto;filter:drop-shadow(0 10px 16px rgba(18,16,27,0.18));" />
+      </div>
+    </section>
+
+    <!-- 08 USER FUNNEL (Matches Panel 08 & Funnel Reference) -->
+    <section class="slide" data-slide="8">
+      <div style="max-width:940px;margin:0 auto;">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
+          <h2 class="display-font ref-title anim-up d1">User <span class="hl-grad">Funnel</span></h2>
+          <span style="font-size:11.5px;font-weight:800;background:var(--surface);border:2px solid var(--bd);box-shadow:var(--shadow-sm);padding:4px 12px;border-radius:999px;">Illustrative Pre-Launch Model</span>
+        </div>
+
+        <div style="display:grid;gap:9px;">
+          <div class="trap-row anim-up d1">
+            <div class="trap-wrap"><div class="trap-shape" style="width:376px;background:linear-gradient(135deg,#FF4D8D,#E11D48);color:#FFF;">1. See Reel / Share</div></div>
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div class="pct-circle" style="border-color:#FF4D8D;color:#E11D48;">100%</div>
+              <div><b style="font-size:14px;">Organic Discovery</b><div style="font-size:11.5px;color:var(--tx-muted);">Illustrative reach from reels &amp; word-of-mouth shares.</div></div>
+            </div>
+          </div>
+
+          <div class="trap-row anim-up d2">
+            <div class="trap-wrap"><div class="trap-shape" style="width:330px;background:linear-gradient(135deg,#A855F7,#7C3AED);color:#FFF;">2. Sign Up</div></div>
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div class="pct-circle" style="border-color:#7C3AED;color:#7C3AED;">65%</div>
+              <div><b style="font-size:14px;">Account Creation</b><div style="font-size:11.5px;color:var(--tx-muted);">Illustrative target: fast email or Google onboarding.</div></div>
+            </div>
+          </div>
+
+          <div class="trap-row anim-up d3">
+            <div class="trap-wrap"><div class="trap-shape" style="width:284px;background:linear-gradient(135deg,#FFD84D,#F59E0B);color:#12101B;">3. First Chat Free</div></div>
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div class="pct-circle" style="border-color:#F59E0B;color:#B45309;">45%</div>
+              <div><b style="font-size:14px;">First Analysis Value</b><div style="font-size:11.5px;color:var(--tx-muted);">Illustrative target: zero-cost chat telemetry builds trust.</div></div>
+            </div>
+          </div>
+
+          <div class="trap-row anim-up d4">
+            <div class="trap-wrap"><div class="trap-shape" style="width:240px;background:linear-gradient(135deg,#34D399,#10B981);color:#FFF;">4. Extra Chat — PKR 100</div></div>
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div class="pct-circle" style="border-color:#10B981;color:#059669;">18%</div>
+              <div><b style="font-size:14px;">Pay-Per-Analysis</b><div style="font-size:11.5px;color:var(--tx-muted);">Illustrative target: additional chats unlocked at PKR 100.</div></div>
+            </div>
+          </div>
+
+          <div class="trap-row anim-up d5">
+            <div class="trap-wrap"><div class="trap-shape" style="width:198px;background:linear-gradient(135deg,#8B3DFF,#5B21B6);color:#FFF;">5. AI Advisor — PKR 500</div></div>
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div class="pct-circle" style="border-color:#5B21B6;color:#5B21B6;">8%</div>
+              <div><b style="font-size:14px;">AI Advisor Upgrade</b><div style="font-size:11.5px;color:var(--tx-muted);">Illustrative target: deep Q&amp;A &amp; reply coaching at PKR 500.</div></div>
+            </div>
+          </div>
+
+          <div class="trap-row anim-up d6">
+            <div class="trap-wrap"><div style="font-size:26px;font-weight:800;color:var(--tx-muted);line-height:1;">↓</div></div>
+            <div style="font-size:11px;color:var(--tx-muted);font-weight:600;">Percentages are illustrative pre-launch model targets, not verified historical actuals.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 09 BRAND POSITIONING & ANIMATED APP SHOWCASE (Matches Panel 09: Logo ABOVE + Real App Screens Carousel) -->
+    <section class="slide" data-slide="9">
+      <div style="max-width:960px;margin:0 auto;text-align:center;">
+        <h2 class="display-font ref-title anim-up d1" style="font-size:clamp(28px,3vw,38px);margin-bottom:4px;">
+          Brand <span class="hl-grad">Positioning</span>
+        </h2>
+        <div class="anim-up d1" style="display:inline-flex;align-items:center;gap:10px;margin-bottom:4px;">
+          <div class="brand-logo" style="width:36px;height:36px;font-size:17px;">T</div>
+          <span style="font-family:'Bricolage Grotesque',sans-serif;font-size:26px;font-weight:800;letter-spacing:0.04em;">TANGLE</span>
+        </div>
+        <div class="anim-up d2" style="font-size:14.5px;font-weight:700;color:var(--tx-secondary);margin-bottom:14px;">
+          Your Personal Relationship Intelligence OS — Your Chats. Your Clarity.
+        </div>
+
+        <div class="laptop-shell anim-up d2">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:7px;margin-bottom:8px;border-bottom:1.5px solid rgba(18,16,27,0.12);">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="width:9px;height:9px;border-radius:50%;background:#FF4D8D;border:1.5px solid var(--bd);"></span>
+              <span style="width:9px;height:9px;border-radius:50%;background:#FFD84D;border:1.5px solid var(--bd);"></span>
+              <span style="width:9px;height:9px;border-radius:50%;background:#16C784;border:1.5px solid var(--bd);"></span>
+              <span style="margin-left:8px;font-size:11px;font-weight:700;color:var(--tx-muted);">https://tangle.app</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button class="nav-btn" id="scPrev" style="width:24px;height:24px;font-size:12px;">‹</button>
+              <span id="scLabel" style="font-size:11px;font-weight:800;min-width:124px;text-align:center;">1 / 6 • Onboarding</span>
+              <button class="nav-btn primary" id="scNext" style="width:24px;height:24px;font-size:12px;">›</button>
+            </div>
+          </div>
+
+          <div class="laptop-screen">
+            <div class="showcase-slide active" data-title="1 / 6 • Onboarding">
+              <img src="presentation-assets/app_screens/screen_upload.png" alt="Onboarding Screen" />
+              <div style="text-align:left;">
+                <span class="s1-badge" style="margin-bottom:8px;">Screen 01 • Onboarding</span>
+                <h3 style="font-size:22px;font-weight:800;margin-bottom:6px;">Understand Your Connection</h3>
+                <p style="font-size:13.5px;line-height:1.45;color:var(--tx-secondary);">Warm Light-Mode Neo-Brutalism welcome screen with TANGLE's Heart &amp; Star mascots.</p>
+              </div>
+            </div>
+            <div class="showcase-slide" data-title="2 / 6 • Summary">
+              <img src="presentation-assets/app_screens/screen_summary.png" alt="Summary Screen" />
+              <div style="text-align:left;">
+                <span class="s1-badge" style="margin-bottom:8px;background:var(--mint-soft);">Screen 02 • Summary</span>
+                <h3 style="font-size:22px;font-weight:800;margin-bottom:6px;">Health Score &amp; Key Insights</h3>
+                <p style="font-size:13.5px;line-height:1.45;color:var(--tx-secondary);">Instant 0–100 score ring, Green Flag Energy callout, and structured behavioral highlights.</p>
+              </div>
+            </div>
+            <div class="showcase-slide" data-title="3 / 6 • Flags Radar">
+              <img src="presentation-assets/app_screens/screen_flags.png" alt="Flags Screen" />
+              <div style="text-align:left;">
+                <span class="s1-badge" style="margin-bottom:8px;background:var(--pink-soft);">Screen 03 • Flags Radar</span>
+                <h3 style="font-size:22px;font-weight:800;margin-bottom:6px;">Evidence-Backed Receipts</h3>
+                <p style="font-size:13.5px;line-height:1.45;color:var(--tx-secondary);">Every green, watch-out, or red flag is anchored to exact quoted messages.</p>
+              </div>
+            </div>
+            <div class="showcase-slide" data-title="4 / 6 • You vs Them">
+              <img src="presentation-assets/app_screens/screen_compare.png" alt="Compare Screen" />
+              <div style="text-align:left;">
+                <span class="s1-badge" style="margin-bottom:8px;background:var(--lavender);">Screen 04 • Comparison</span>
+                <h3 style="font-size:22px;font-weight:800;margin-bottom:6px;">Tale of the Tape</h3>
+                <p style="font-size:13.5px;line-height:1.45;color:var(--tx-secondary);">Side-by-side comparison bars for initiation, responsiveness, effort &amp; support.</p>
+              </div>
+            </div>
+            <div class="showcase-slide" data-title="5 / 6 • AI Advisor">
+              <img src="presentation-assets/app_screens/screen_advisor.png" alt="AI Advisor Screen" />
+              <div style="text-align:left;">
+                <span class="s1-badge" style="margin-bottom:8px;">Screen 05 • AI Advisor</span>
+                <h3 style="font-size:22px;font-weight:800;margin-bottom:6px;">Tactical Relationship Q&amp;A</h3>
+                <p style="font-size:13.5px;line-height:1.45;color:var(--tx-secondary);">Ask anything and receive evidence-grounded guidance &amp; warm reply drafts.</p>
+              </div>
+            </div>
+            <div class="showcase-slide" data-title="6 / 6 • Action Plan">
+              <img src="presentation-assets/app_screens/screen_plan.png" alt="Action Plan Screen" />
+              <div style="text-align:left;">
+                <span class="s1-badge" style="margin-bottom:8px;background:var(--mint-soft);">Screen 06 • Action Plan</span>
+                <h3 style="font-size:22px;font-weight:800;margin-bottom:6px;">3-Step Growth Protocol</h3>
+                <p style="font-size:13.5px;line-height:1.45;color:var(--tx-secondary);">Practical next steps with one-tap report sharing, saving, and PDF export.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10 THREE-MONTH ROADMAP (12-Week Product + Marketing Strategy Gantt for TANGLE) -->
+    <section class="slide" data-slide="10">
+      <div style="max-width:1100px;margin:0 auto;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <div>
+            <h2 class="display-font anim-up d1" style="font-size:clamp(24px,2.7vw,32px);font-weight:800;">
+              12-Week <span class="hl-grad">Product &amp; Marketing Roadmap</span>
+            </h2>
+            <p class="anim-up d1" style="font-size:11.5px;color:var(--tx-muted);">Core app &amp; AI completed in W1–W2; Weeks 3–12 execute QA, creator seeding, and funnel scaling.</p>
+          </div>
+          <div class="anim-up d1" style="display:flex;gap:10px;align-items:center;">
+            <span style="font-size:10.5px;font-weight:800;background:var(--mint);color:#FFF;border:1.5px solid var(--bd);border-radius:999px;padding:3px 10px;">✓ Completed</span>
+            <span style="font-size:10.5px;font-weight:800;background:var(--yellow);border:1.5px solid var(--bd);border-radius:999px;padding:3px 10px;">● In Progress</span>
+            <span style="font-size:10.5px;font-weight:800;background:var(--pink);color:#FFF;border:1.5px solid var(--bd);border-radius:999px;padding:3px 10px;">★ Marketing Track</span>
+          </div>
+        </div>
+
+        <div class="card anim-up d2" style="padding:10px 14px;margin-bottom:10px;">
+          <div class="gantt-grid">
+            <div style="font-size:10.5px;font-weight:800;text-transform:uppercase;color:var(--tx-muted);padding:4px 8px;">Workstream / Phase</div>
+            <div class="gantt-wk">W1</div><div class="gantt-wk">W2</div><div class="gantt-wk">W3</div><div class="gantt-wk">W4</div>
+            <div class="gantt-wk">W5</div><div class="gantt-wk">W6</div><div class="gantt-wk">W7</div><div class="gantt-wk">W8</div>
+            <div class="gantt-wk">W9</div><div class="gantt-wk">W10</div><div class="gantt-wk">W11</div><div class="gantt-wk">W12</div>
+
+            <!-- TRACK 1: PRODUCT ENGINEERING -->
+            <div class="gantt-track-hdr"><span>1</span> PRODUCT ENGINEERING &amp; AI TRACK (W1–W2 COMPLETED)</div>
+
+            <div class="gantt-cell" style="border-left:none;font-size:11px;font-weight:700;">✓ Chat Parser, 8 Lenses &amp; Telemetry</div>
+            <div class="gantt-cell" style="grid-column:2 / 4;"><div class="gantt-bar bar-done d1">W1–W2 • Completed</div></div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+
+            <div class="gantt-cell" style="border-left:none;font-size:11px;font-weight:700;">✓ AI Advisor, Light/Dark UI &amp; Auth/PDF</div>
+            <div class="gantt-cell" style="grid-column:2 / 4;"><div class="gantt-bar bar-done d1">W1–W2 • Completed</div></div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+
+            <div class="gantt-cell" style="border-left:none;font-size:11px;font-weight:700;">● Advisor Evals &amp; Mobile APK Polish</div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div>
+            <div class="gantt-cell" style="grid-column:4 / 8;"><div class="gantt-bar bar-prog d2">W3–W6 • In Progress</div></div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+
+            <div class="gantt-cell" style="border-left:none;font-size:11px;font-weight:700;">○ PKR 100/500 Billing &amp; Public Launch</div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+            <div class="gantt-cell" style="grid-column:8 / 14;"><div class="gantt-bar bar-plan d3">W7–W12 • Billing &amp; Launch</div></div>
+
+            <!-- TRACK 2: GO-TO-MARKET & MARKETING -->
+            <div class="gantt-track-hdr" style="background:rgba(255,228,238,0.55);color:#BE185D;"><span>2</span> GO-TO-MARKET &amp; MARKETING STRATEGY TRACK (12-WEEK PLAN)</div>
+
+            <div class="gantt-cell" style="border-left:none;font-size:11px;font-weight:700;">1. Segment &amp; Pricing Research (48M/28M/20M)</div>
+            <div class="gantt-cell" style="grid-column:2 / 4;"><div class="gantt-bar bar-done d2">W1–W2 • Done</div></div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+
+            <div class="gantt-cell" style="border-left:none;font-size:11px;font-weight:700;">2. Mascot Reels &amp; Hook Content Kit</div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div>
+            <div class="gantt-cell" style="grid-column:4 / 6;"><div class="gantt-bar bar-mkt d3">W3–W4 • Creative</div></div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+
+            <div class="gantt-cell" style="border-left:none;font-size:11px;font-weight:700;">3. Landing Page &amp; Shareable Flag Cards</div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div>
+            <div class="gantt-cell" style="grid-column:4 / 8;"><div class="gantt-bar bar-mkt2 d4">W3–W6 • Viral Share Flow</div></div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+
+            <div class="gantt-cell" style="border-left:none;font-size:11px;font-weight:700;">4. Relationship Creator &amp; Campus Seeding</div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+            <div class="gantt-cell" style="grid-column:8 / 11;"><div class="gantt-bar bar-prog d5">W7–W9 • Creator Pilot</div></div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+
+            <div class="gantt-cell" style="border-left:none;font-size:11px;font-weight:700;">5. Paid Reels &amp; PKR 100/500 Funnel Scale</div>
+            <div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div><div class="gantt-cell"></div>
+            <div class="gantt-cell" style="grid-column:11 / 14;"><div class="gantt-bar bar-mkt d6">W10–W12 • Ad Scale</div></div>
+          </div>
+        </div>
+
+        <!-- 4 Bottom Phase Summary Cards -->
+        <div class="anim-up d4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;">
+          <div class="card" style="padding:8px 11px;border-left:4px solid var(--mint);box-shadow:var(--shadow-sm);">
+            <div style="font-size:10px;font-weight:800;color:#065F46;">W1–W2 • FOUNDATION</div>
+            <div style="font-size:11px;color:var(--tx-secondary);margin-top:2px;">Core AI engine, UI &amp; target segments ready.</div>
+          </div>
+          <div class="card" style="padding:8px 11px;border-left:4px solid var(--purple);box-shadow:var(--shadow-sm);">
+            <div style="font-size:10px;font-weight:800;color:var(--purple);">W3–W6 • BRAND &amp; SHARE</div>
+            <div style="font-size:11px;color:var(--tx-secondary);margin-top:2px;">Advisor QA, mascot reels &amp; shareable cards.</div>
+          </div>
+          <div class="card" style="padding:8px 11px;border-left:4px solid var(--yellow);box-shadow:var(--shadow-sm);">
+            <div style="font-size:10px;font-weight:800;color:#B45309;">W7–W9 • CREATOR PILOT</div>
+            <div style="font-size:11px;color:var(--tx-secondary);margin-top:2px;">Relationship creators &amp; 1st-Chat-Free seeding.</div>
+          </div>
+          <div class="card" style="padding:8px 11px;border-left:4px solid var(--pink);box-shadow:var(--shadow-sm);">
+            <div style="font-size:10px;font-weight:800;color:#BE185D;">W10–W12 • FUNNEL SCALE</div>
+            <div style="font-size:11px;color:var(--tx-secondary);margin-top:2px;">Paid reels driving PKR 100/500 conversions.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11 THANK YOU (Matches Panel 11: Logo + Thank You + Celebrating Heart on clouds) -->
+    <section class="slide" data-slide="11">
+      <div style="max-width:780px;margin:0 auto;text-align:center;position:relative;">
+        <span style="position:absolute;top:16px;left:-90px;font-size:26px;animation:floatHeart 3.2s ease-in-out infinite;">💖</span>
+        <span style="position:absolute;top:24px;right:-90px;font-size:24px;animation:floatHeart 3.8s ease-in-out infinite 0.5s;">💜</span>
+        <span style="position:absolute;bottom:48px;left:-70px;font-size:22px;animation:floatHeart 3.5s ease-in-out infinite 1s;">💛</span>
+        <span style="position:absolute;bottom:44px;right:-70px;font-size:26px;animation:floatHeart 3.1s ease-in-out infinite 0.3s;">💖</span>
+
+        <div class="anim-up d1" style="display:inline-flex;align-items:center;gap:10px;margin-bottom:10px;">
+          <div class="brand-logo" style="width:38px;height:38px;font-size:18px;">T</div>
+          <span style="font-family:'Bricolage Grotesque',sans-serif;font-size:24px;font-weight:800;letter-spacing:0.05em;">TANGLE</span>
+        </div>
+
+        <h2 class="display-font anim-up d2" style="font-size:clamp(46px,5.4vw,66px);font-weight:800;line-height:1;margin-bottom:8px;">
+          Thank <span class="hl-grad">You</span>
+        </h2>
+        <p class="anim-up d2" style="font-size:17px;font-weight:700;color:var(--tx-secondary);margin-bottom:14px;">
+          Your Chats. Your Clarity.
+        </p>
+
+        <div class="anim-up d3" style="margin-bottom:14px;">
+          <img src="presentation-assets/cute_celebrate_slide10.png" alt="Cute Celebrating Heart" class="mascot-float" style="width:176px;height:176px;object-fit:contain;filter:drop-shadow(0 12px 22px rgba(18,16,27,0.2));" />
+          <div class="soft-cloud"></div>
+        </div>
+
+        <button class="anim-up d4" onclick="goToSlide(1)" style="background:var(--yellow);color:var(--tx);border:2.5px solid var(--bd);box-shadow:var(--shadow);border-radius:999px;padding:9px 22px;font-size:13.5px;font-weight:800;cursor:pointer;">
+          ↻ Restart Presentation
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <div class="bottom-controls">
+    <button class="nav-btn" id="fsBtn" title="Fullscreen (F)">⛶</button>
+    <div class="slide-counter" id="slideCounter">Slide 1 / 11</div>
+    <button class="nav-btn" id="prevBtn" title="Previous Slide">‹</button>
+    <button class="nav-btn primary" id="nextBtn" title="Next Slide">›</button>
+  </div>
+
+  <script>
+    const totalSlides = 11;
+    let current = 1;
+    const dotsWrap = document.getElementById('progressDots');
+    for (let i = 1; i <= totalSlides; i++) {
+      const d = document.createElement('div');
+      d.className = 'dot' + (i === 1 ? ' active' : '');
+      d.title = 'Slide ' + i;
+      d.onclick = () => goToSlide(i);
+      dotsWrap.appendChild(d);
+    }
+
+    function animateCounters(slideEl) {
+      if (document.body.classList.contains('instant-render')) {
+        slideEl.querySelectorAll('.count-up').forEach(el => {
+          el.textContent = (el.dataset.target || 0) + (el.dataset.suffix || '');
+        });
+        return;
+      }
+      slideEl.querySelectorAll('.count-up').forEach(el => {
+        const target = Number(el.dataset.target || 0);
+        const suffix = el.dataset.suffix || '';
+        const duration = 650;
+        const start = performance.now();
+        function step(now) {
+          const t = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - t, 3);
+          el.textContent = Math.round(target * eased) + suffix;
+          if (t < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+    }
+
+    const scSlides = [...document.querySelectorAll('.showcase-slide')];
+    const scLabel = document.getElementById('scLabel');
+    let scIdx = 0;
+    let scTimer = null;
+    function showShowcase(idx) {
+      if (!scSlides.length) return;
+      scIdx = (idx + scSlides.length) % scSlides.length;
+      scSlides.forEach((s, i) => s.classList.toggle('active', i === scIdx));
+      if (scLabel) scLabel.textContent = scSlides[scIdx].dataset.title || '';
+    }
+    function startShowcase() { stopShowcase(); scTimer = setInterval(() => showShowcase(scIdx + 1), 2400); }
+    function stopShowcase() { if (scTimer) { clearInterval(scTimer); scTimer = null; } }
+    document.getElementById('scPrev').onclick = () => { showShowcase(scIdx - 1); startShowcase(); };
+    document.getElementById('scNext').onclick = () => { showShowcase(scIdx + 1); startShowcase(); };
+
+    function goToSlide(n) {
+      current = Math.max(1, Math.min(totalSlides, n));
+      document.querySelectorAll('.slide').forEach(s => {
+        const isTarget = Number(s.dataset.slide) === current;
+        s.classList.toggle('active', isTarget);
+        if (isTarget) animateCounters(s);
+      });
+      document.querySelectorAll('.dot').forEach((d, idx) => d.classList.toggle('active', idx + 1 === current));
+      document.getElementById('slideCounter').textContent = `Slide ${current} / ${totalSlides}`;
+      if (current === 9 && !document.body.classList.contains('instant-render')) startShowcase();
+      else stopShowcase();
+    }
+
+    document.getElementById('prevBtn').onclick = () => goToSlide(current - 1);
+    document.getElementById('nextBtn').onclick = () => goToSlide(current + 1);
+    document.getElementById('fsBtn').onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      else document.exitFullscreen().catch(() => {});
+    };
+    document.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === ' ') goToSlide(current + 1);
+      if (e.key === 'ArrowLeft') goToSlide(current - 1);
+      if (e.key === 'f' || e.key === 'F') document.getElementById('fsBtn').click();
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('instant') === '1') document.body.classList.add('instant-render');
+    const urlSlide = Number(params.get('slide'));
+    if (urlSlide >= 1 && urlSlide <= totalSlides) goToSlide(urlSlide);
+  </script>
+</body>
+</html>
