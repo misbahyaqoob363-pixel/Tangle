@@ -11,7 +11,7 @@ ensureSchema().catch(() => {});
 
 const htmlPath = path.join(__dirname, 'public', 'index.html');
 
-const server = http.createServer(async (req, res) => {
+const handler = async (req, res) => {
   // CORS Headers
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -391,9 +391,13 @@ const server = http.createServer(async (req, res) => {
   // 404 for unknown endpoints
   res.writeHead(404);
   res.end();
-});
+};
 
-const PORT = 3000;
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Relationship Analysis Agent running on http://localhost:${PORT}`);
-});
+module.exports = handler;
+
+if (require.main === module) {
+  const PORT = process.env.PORT || 3000;
+  http.createServer(handler).listen(PORT, '0.0.0.0', () => {
+    console.log(`Relationship Analysis Agent running on http://localhost:${PORT}`);
+  });
+}
