@@ -2333,9 +2333,16 @@ function ForgotPasswordScreen({navTo,setToast}){
   </div>`;
 }
 
-function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,currentAnalysis,exportPDF,navTo,setToast,initialTab='profile'}){
-  const[activeTab,setActiveTab]=useState(initialTab==='privacy'||initialTab==='account'?initialTab:'profile');
+function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,onOpenAdvisor,currentAnalysis,exportPDF,navTo,setToast,initialTab='profile'}){
+  const[activeTab,setActiveTab]=useState(['privacy','account','analyses'].includes(initialTab)?initialTab:'profile');
   const[editingProfile,setEditingProfile]=useState(false);
+  const[savedReports,setSavedReports]=useState(()=>{
+    try{
+      const raw=store.get('rel-saved-analyses');
+      const parsed=raw&&raw!=='null'?JSON.parse(raw):[];
+      return Array.isArray(parsed)?parsed:[];
+    }catch(e){return []}
+  });
 
   const[name,setName]=useState(user?.name||'');
   const[email,setEmail]=useState(user?.email||'');
@@ -2419,7 +2426,16 @@ function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,curren
     });
   };
 
+  const deleteSavedReport=(id)=>{
+    const next=savedReports.filter(r=>r.id!==id);
+    setSavedReports(next);
+    try{ store.set('rel-saved-analyses', JSON.stringify(next)); }catch(e){}
+    fetch('/api/report?id='+encodeURIComponent(id), { method:'DELETE' }).catch(()=>{});
+    if(setToast)setToast('Analysis deleted');
+  };
+
   const menuRows = [
+    { icon: '📊', label: 'My Analyses & Chats', sub: `${savedReports.length} saved report${savedReports.length===1?'':'s'} & AI chats`, action: ()=>{ setEditingProfile(false); setActiveTab('analyses'); } },
     { icon: '✏️', label: 'Edit Profile & Avatars', sub: 'Name, email, bio & characters', action: ()=>{ setActiveTab('profile'); setEditingProfile(true); } },
     { icon: theme==='dark'?'☀️':'🌙', label: 'Appearance', sub: theme==='dark' ? 'Dark Mode (Devil)' : 'Light Mode (Heart & Star)', action: flip },
     { icon: '🔒', label: 'Privacy & Security', sub: 'Encryption, anonymization & password', action: ()=>{ setEditingProfile(false); setActiveTab('privacy'); } },
@@ -2429,7 +2445,45 @@ function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,curren
   return h`<div className="scr">
     ${activeTab!=='profile'&&h`<div style=${{display:'flex',alignItems:'center',gap:10,marginBottom:4}}>
       <button className="ib" onClick=${()=>setActiveTab('profile')}><${Icon} name="back"/></button>
-      <div style=${{fontSize:16,fontWeight:800,color:'var(--tx)'}}>${activeTab==='privacy'?'Privacy & Security':'Account Settings'}</div>
+      <div style=${{fontSize:16,fontWeight:800,color:'var(--tx)'}}>${activeTab==='analyses'?'My Analyses & Chats':activeTab==='privacy'?'Privacy & Security':'Account Settings'}</div>
+    </div>`}
+
+    ${activeTab==='analyses'&&h`<div style=${{display:'grid',gap:12}}>
+      ${savedReports.length===0?h`<div className="bold-card" style=${{textAlign:'center',padding:'26px 18px'}}>
+        <${ThemeMascot} role="happy" size=${84} />
+        <div style=${{fontSize:16,fontWeight:800,marginTop:8,color:'var(--tx)'}}>No Saved Analyses Yet</div>
+        <div style=${{fontSize:12.5,color:'var(--tx-secondary)',margin:'6px 0 16px',lineHeight:1.45}}>
+          Upload a WhatsApp chat to generate your first relationship report and AI Advisor thread.
+        </div>
+        <button className="btn" onClick=${()=>navTo('upload')}>Upload a Chat →</button>
+      </div>`:savedReports.map(rep=>h`<div key=${rep.id} className="bold-card" style=${{padding:'14px 15px'}}>
+        <div style=${{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:10,marginBottom:6}}>
+          <div>
+            <div style=${{fontSize:15,fontWeight:800,color:'var(--tx)'}}>${rep.title||'Saved Analysis'}</div>
+            <div style=${{fontSize:11.5,fontWeight:700,color:'var(--tx-secondary)'}}>${rep.lensLabel||rep.lens||'Analysis'} • ${rep.date||''}</div>
+          </div>
+          <div style=${{background:'var(--yellow)',color:'#0F0E17',border:'2px solid var(--bd)',borderRadius:999,padding:'3px 10px',fontSize:12,fontWeight:800,flex:'none'}}>
+            ${rep.score??'—'}/100
+          </div>
+        </div>
+        ${rep.summary&&h`<div style=${{fontSize:12,lineHeight:1.45,color:'var(--tx-secondary)',marginBottom:12}}>${rep.summary}</div>`}
+        <div style=${{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <button className="btn" style=${{flex:1,padding:'9px 10px',fontSize:12.5}} onClick=${()=>{
+            if(rep.payload){
+              try{store.set('rel-active-analysis',JSON.stringify(rep.payload))}catch(e){}
+              onViewAnalysis(rep.payload);
+            }
+          }}>Open Analysis</button>
+          <button className="btn sec" style=${{flex:1,padding:'9px 10px',fontSize:12.5}} onClick=${()=>{
+            if(rep.payload){
+              try{store.set('rel-active-analysis',JSON.stringify(rep.payload))}catch(e){}
+              if(onOpenAdvisor)onOpenAdvisor(rep.payload);
+              else navTo('advisor');
+            }
+          }}>💬 AI Chat</button>
+          <button className="ib" title="Delete report" onClick=${()=>deleteSavedReport(rep.id)} style=${{color:'var(--bad)'}}>🗑️</button>
+        </div>
+      </div>`)}
     </div>`}
 
     ${activeTab==='profile'&&h`<div>
@@ -4617,6 +4671,7 @@ function App(){
                   flip=${flip}
                   onSignOut=${handleSignOut}
                   onViewAnalysis=${analysisPayload=>{setData(analysisPayload);go('results')}}
+                  onOpenAdvisor=${analysisPayload=>{setData(analysisPayload);navTo('advisor')}}
                   currentAnalysis=${data}
                   exportPDF=${exportPDF}
                   navTo=${navTo}
