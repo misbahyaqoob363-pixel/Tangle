@@ -6,7 +6,7 @@ const { parseChat } = require('./core/parseChat');
 const { listLenses } = require('./lenses');
 const { transcribeScreenshot } = require('./core/gemini');
 const { consultAdvisor } = require('./core/advisor');
-const { ensureSchema, signUpProfile, signInProfile, updateProfile, updatePassword, saveAnalysisReport, listReports, getReportById, saveAdvisorMessage, deleteReportById, clearAllReports } = require('./core/neonService');
+const { ensureSchema, signUpProfile, signInProfile, updateProfile, updatePassword, saveAnalysisReport, listReports, getReportById, saveAdvisorMessage, getAdvisorMessages, listAdvisorThreads, deleteAdvisorThread, deleteReportById, clearAllReports } = require('./core/neonService');
 ensureSchema().catch(() => {});
 
 const htmlPath = path.join(__dirname, 'public', 'index.html');
@@ -354,6 +354,31 @@ const handler = async (req, res) => {
     return res.end(JSON.stringify(result));
   }
 
+  // GET /api/advisor/messages (Fetch thread messages or list threads from Neon)
+  if (req.url?.startsWith('/api/advisor/messages') && req.method === 'GET') {
+    const u = new URL(req.url, 'http://localhost');
+    const conversationId = u.searchParams.get('conversationId');
+    const userId = u.searchParams.get('userId');
+    const result = conversationId
+      ? await getAdvisorMessages({ conversationId })
+      : await listAdvisorThreads({ userId });
+    res.writeHead(result.success ? 200 : 500, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(result));
+  }
+
+  // DELETE /api/advisor/messages?conversationId=...
+  if (req.url?.startsWith('/api/advisor/messages') && req.method === 'DELETE') {
+    const u = new URL(req.url, 'http://localhost');
+    const conversationId = u.searchParams.get('conversationId');
+    if (!conversationId) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'conversationId is required' }));
+    }
+    const result = await deleteAdvisorThread({ conversationId });
+    res.writeHead(result.success ? 200 : 500, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(result));
+  }
+
   // POST /api/advisor (AI Relationship Advisor guidance endpoint)
   if (req.url === '/api/advisor' && req.method === 'POST') {
     let rawBody = '';
@@ -361,7 +386,7 @@ const handler = async (req, res) => {
     req.on('end', async () => {
       try {
         const body = JSON.parse(rawBody || '{}');
-        const { question, analysis, chatText, conversationHistory, userStatedGoal, provider } = body;
+        const { question, analysis, chatText, conversationHistory, userStatedGoal, provider, conversationId, userId } = body;
 
         if (!question || typeof question !== 'string') {
           res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -376,6 +401,16 @@ const handler = async (req, res) => {
           userStatedGoal: userStatedGoal || '',
           provider
         });
+
+        const convId = conversationId || (analysis?.people ? `rel-advisor-thread-${analysis.people.A || 'A'}-${analysis.people.B || 'B'}-${analysis.lens || 'lens'}` : 'rel-advisor-thread-general');
+        const meta = {
+          userId: userId || null,
+          title: analysis?.people ? `${analysis.people.A || 'A'} & ${analysis.people.B || 'B'}` : 'General Relationship Chat',
+          lens: analysis?.lens || 'general'
+        };
+        await saveAdvisorMessage({ conversationId: convId, sender: 'user', content: question, metadata: meta });
+        const replyText = advisorResponse.directResponse || advisorResponse.recommendation || advisorResponse.understanding || '';
+        await saveAdvisorMessage({ conversationId: convId, sender: 'advisor', content: replyText, metadata: { ...meta, response: advisorResponse } });
 
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(advisorResponse));

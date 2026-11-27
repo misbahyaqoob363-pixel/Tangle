@@ -2453,6 +2453,7 @@ function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,onOpen
   const deleteAdvisorThread=(key)=>{
     setAdvisorThreads(prev=>prev.filter(t=>t.key!==key));
     try{ localStorage.removeItem(key); }catch(e){}
+    fetch('/api/advisor/messages?conversationId='+encodeURIComponent(key), { method:'DELETE' }).catch(()=>{});
     if(setToast)setToast('AI chat deleted');
   };
 
@@ -4051,10 +4052,30 @@ function AIAdvisorScreen({currentAnalysis,rawText,navTo,setToast,onSelectAnalysi
   });
 
   useEffect(()=>{
+    let active=true;
+    let localMsgs=[];
     try{
       const saved = store.get(threadStorageKey);
-      setMessages(saved && saved !== 'null' ? JSON.parse(saved) : []);
+      localMsgs = saved && saved !== 'null' ? JSON.parse(saved) : [];
+      setMessages(localMsgs);
     }catch(e){ setMessages([]); }
+
+    fetch('/api/advisor/messages?conversationId='+encodeURIComponent(threadStorageKey))
+      .then(r=>r.json())
+      .then(res=>{
+        if(!active || !res?.success || !Array.isArray(res.messages) || res.messages.length===0) return;
+        const mapped = res.messages.map(m=>({
+          role: m.sender==='user' ? 'user' : 'advisor',
+          time: m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }) : '',
+          text: m.content,
+          data: m.metadata?.response || undefined
+        }));
+        if(mapped.length >= localMsgs.length){
+          setMessages(mapped);
+          try{ store.set(threadStorageKey, JSON.stringify(mapped)); }catch(e){}
+        }
+      }).catch(()=>{});
+    return ()=>{ active=false; };
   },[threadStorageKey]);
 
   const [inputMsg, setInputMsg] = useState('');
@@ -4096,7 +4117,9 @@ function AIAdvisorScreen({currentAnalysis,rawText,navTo,setToast,onSelectAnalysi
           analysis: activeRelationship,
           chatText: rawText || '',
           conversationHistory: updatedMessages.slice(-10),
-          userStatedGoal: ''
+          userStatedGoal: '',
+          conversationId: threadStorageKey,
+          userId: store.get('rel_user_id') || null
         })
       });
 

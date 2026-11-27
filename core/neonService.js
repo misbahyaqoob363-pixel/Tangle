@@ -298,6 +298,53 @@ async function saveAdvisorMessage({ conversationId, sender, content, metadata = 
   }
 }
 
+async function getAdvisorMessages({ conversationId }) {
+  try {
+    await ensureSchema();
+    const { rows } = await pool.query(
+      `SELECT id, conversation_id, sender, content, metadata, created_at FROM advisor_messages WHERE conversation_id = $1 ORDER BY created_at ASC`,
+      [conversationId]
+    );
+    return { success: true, messages: rows };
+  } catch (err) {
+    console.error('[Neon] Error fetching advisor messages:', err.message);
+    return { success: false, messages: [], error: err.message };
+  }
+}
+
+async function listAdvisorThreads({ userId = null } = {}) {
+  try {
+    await ensureSchema();
+    const query = userId
+      ? `SELECT conversation_id, COUNT(*)::int AS message_count, MAX(created_at) AS last_at,
+         (ARRAY_AGG(content ORDER BY created_at DESC))[1] AS last_content,
+         (ARRAY_AGG(metadata ORDER BY created_at DESC))[1] AS last_metadata
+         FROM advisor_messages WHERE metadata->>'userId' = $1
+         GROUP BY conversation_id ORDER BY last_at DESC`
+      : `SELECT conversation_id, COUNT(*)::int AS message_count, MAX(created_at) AS last_at,
+         (ARRAY_AGG(content ORDER BY created_at DESC))[1] AS last_content,
+         (ARRAY_AGG(metadata ORDER BY created_at DESC))[1] AS last_metadata
+         FROM advisor_messages
+         GROUP BY conversation_id ORDER BY last_at DESC`;
+    const { rows } = userId ? await pool.query(query, [userId]) : await pool.query(query);
+    return { success: true, threads: rows };
+  } catch (err) {
+    console.error('[Neon] Error listing advisor threads:', err.message);
+    return { success: false, threads: [], error: err.message };
+  }
+}
+
+async function deleteAdvisorThread({ conversationId }) {
+  try {
+    await ensureSchema();
+    await pool.query(`DELETE FROM advisor_messages WHERE conversation_id = $1`, [conversationId]);
+    return { success: true };
+  } catch (err) {
+    console.error('[Neon] Error deleting advisor thread:', err.message);
+    return { success: false, error: err.message };
+  }
+}
+
 async function deleteReportById(reportId) {
   try {
     await ensureSchema();
@@ -335,6 +382,9 @@ module.exports = {
   listReports,
   getReportById,
   saveAdvisorMessage,
+  getAdvisorMessages,
+  listAdvisorThreads,
+  deleteAdvisorThread,
   deleteReportById,
   clearAllReports
 };
