@@ -276,8 +276,8 @@ SYMMETRY & OBJECTIVITY:
  * Evaluates candidate episodes and returns verified verbal behavior findings
  */
 async function analyzeVerbalBehavior({ messages, people, byId }) {
-  const episodes = extractCandidateEpisodes(messages, people, 3);
-  if (!episodes.length) {
+  const allEpisodes = extractCandidateEpisodes(messages, people, 3);
+  if (!allEpisodes.length) {
     return {
       findings: [],
       summary: {
@@ -291,8 +291,19 @@ async function analyzeVerbalBehavior({ messages, people, byId }) {
     };
   }
 
+  // Cap to top 8 highest-signal episodes (prioritize threats/aggression/blocking, then recency)
+  const threatRe = /\b(regret it|kill|hurt you|ruin you|expose you|watch your back|make you pay|block me|unfriend me|wanted you to block)\b/i;
+  const episodes = allEpisodes
+    .map((ep, idx) => ({
+      ep,
+      score: (threatRe.test(ep.formatted_transcript) ? 100 : 0) + ep.candidate_msg_ids.length * 5 + idx * 0.1,
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 8)
+    .map(x => x.ep);
+
   const rawFindings = [];
-  const CONCURRENCY = 2;
+  const CONCURRENCY = 4;
 
   for (let i = 0; i < episodes.length; i += CONCURRENCY) {
     const batch = episodes.slice(i, i + CONCURRENCY);

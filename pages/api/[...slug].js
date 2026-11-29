@@ -1,5 +1,7 @@
 const handler = require('../../server');
 
+export const maxDuration = 60;
+
 export const config = {
   api: {
     bodyParser: false,

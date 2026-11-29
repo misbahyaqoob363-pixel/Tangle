@@ -6,12 +6,32 @@ const { formatFlagsForPrompt, auditBehavioralFlags, FLAGS } = require('./flags')
 const { generateConversationSummary } = require('./conversationUnderstanding');
 const { analyzeVerbalBehavior } = require('./verbalBehavior');
 
-const CHUNK_SIZE = 300;     // messages per tagging call (optimized for full-context recognition)
+const CHUNK_SIZE = 450;     // messages per tagging call
 const CHUNK_OVERLAP = 15;   // context carried between chunks
-const CONCURRENCY = 4;
+const CONCURRENCY = 6;
+const MAX_TAGGER_MESSAGES = 900; // cap tagger sample for huge exports while keeping 100% metrics
 const MAX_EVIDENCE_PER_TAG = 6;
 
-const norm = s => s.toLowerCase().replace(/\s+/g, ' ').trim();
+const norm = s => (s || '')
+  .toLowerCase()
+  .replace(/[\u2018\u2019]/g, "'")
+  .replace(/[\u201C\u201D]/g, '"')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+function selectTaggerMessages(messages, maxMsgs = MAX_TAGGER_MESSAGES) {
+  if (messages.length <= maxMsgs) return messages;
+  const head = messages.slice(0, 150);
+  const tail = messages.slice(-350);
+  const middlePool = messages.slice(150, messages.length - 350);
+  const midTarget = maxMsgs - head.length - tail.length;
+  const step = Math.max(1, Math.floor(middlePool.length / midTarget));
+  const mid = [];
+  for (let i = 0; i < middlePool.length && mid.length < midTarget; i += step) {
+    mid.push(middlePool[i]);
+  }
+  return [...head, ...mid, ...tail];
+}
 
 // ---------- Pass 1: behaviour tagging ----------
 function tagSchema(tagNames) {
@@ -289,20 +309,21 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   const metrics = computeMetrics(messages);
 
   notify('lenses', 0.45, 'Spotting behavioral patterns & relational dynamics');
-  const rawTags = await tagChunks(lens, messages);
+  const taggerMessages = selectTaggerMessages(messages);
+
+  // Run tagger, lens-fit, conversation summary, and verbal behavior in parallel to slash latency
+  const [rawTags, lensFit, conversationSummary, verbalBehavior] = await Promise.all([
+    tagChunks(lens, taggerMessages),
+    evaluateLensFit(lens, messages, people),
+    generateConversationSummary({ messages, people, metrics, lens, context }),
+    analyzeVerbalBehavior({ messages, people, byId }),
+  ]);
+
   const tags = validateTags(rawTags, byId);
   const tagSummary = aggregateTags(tags);
   const safety = detectSafety(lens, tags);
   const sampleMessages = pickSample(messages, tags);
-
-  // Step 2: Concurrently kick off Lens-Fit, Universal Floor Check, Conversation Summary, and Verbal Behavior
-  // This runs background sub-analyses in parallel while synthesis prepares, cutting 20-30s off pipeline time.
-  const lensFitPromise = evaluateLensFit(lens, messages, people);
   const floorFindings = evaluateFloor(messages, tags, byId);
-  const conversationSummaryPromise = generateConversationSummary({ messages, people, metrics, lens, context });
-  const verbalBehaviorPromise = analyzeVerbalBehavior({ messages, people, byId });
-
-  const lensFit = await lensFitPromise;
 
   notify('say_do', 0.65, 'Checking say versus do divergence');
   const run = feedback => generateJSON({
@@ -340,29 +361,35 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   let dropped = [];
   pruneUnsupported(analysis, byId, dropped);
 
-  const review = await llmVerify(lens, analysis, metrics);
+  // Only invoke extra LLM fairness audit when evidence was dropped or flags look strongly one-sided
+  const flagPeople = new Set((analysis.behavioral_flags || []).map(f => f.observed_person));
+  const looksOneSided = (analysis.behavioral_flags || []).length >= 3 && flagPeople.size === 1 && !flagPeople.has('mutual');
+  let review = { one_sided: false, issues: [] };
   let revised = false;
-  if (review.one_sided || review.issues.some(i => i.severity === 'high')) {
-    const feedback = review.issues.map(i => `(${i.severity}) ${i.problem}`).join('\n');
-    analysis = await run(feedback);
-    if (floorFindings.length > 0) {
-      analysis.say_do_gaps = [...(analysis.say_do_gaps || []), ...floorFindings];
-    }
-    droppedFlags = [];
-    analysis.behavioral_flags = auditBehavioralFlags(analysis.behavioral_flags, byId, droppedFlags);
-    dropped = [];
-    pruneUnsupported(analysis, byId, dropped);
-    if (Array.isArray(analysis.lens_differentiators)) {
-      if (analysis.lens_differentiators.length > 3) {
-        analysis.lens_differentiators = analysis.lens_differentiators.slice(0, 3);
+  if (dropped.length > 0 || looksOneSided) {
+    review = await llmVerify(lens, analysis, metrics);
+    if (review.one_sided || review.issues.some(i => i.severity === 'high')) {
+      const feedback = review.issues.map(i => `(${i.severity}) ${i.problem}`).join('\n');
+      analysis = await run(feedback);
+      if (floorFindings.length > 0) {
+        analysis.say_do_gaps = [...(analysis.say_do_gaps || []), ...floorFindings];
       }
-      while (analysis.lens_differentiators.length < 3) {
-        analysis.lens_differentiators.push(
-          `This lens specifically tracks how communicative rhythm and reciprocal pacing reflect the ${lens.label} framework.`
-        );
+      droppedFlags = [];
+      analysis.behavioral_flags = auditBehavioralFlags(analysis.behavioral_flags, byId, droppedFlags);
+      dropped = [];
+      pruneUnsupported(analysis, byId, dropped);
+      if (Array.isArray(analysis.lens_differentiators)) {
+        if (analysis.lens_differentiators.length > 3) {
+          analysis.lens_differentiators = analysis.lens_differentiators.slice(0, 3);
+        }
+        while (analysis.lens_differentiators.length < 3) {
+          analysis.lens_differentiators.push(
+            `This lens specifically tracks how communicative rhythm and reciprocal pacing reflect the ${lens.label} framework.`
+          );
+        }
       }
+      revised = true;
     }
-    revised = true;
   }
 
   // Compute structured flag summary
@@ -375,12 +402,6 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
     if (flag_summary.by_priority[f.priority] != null) flag_summary.by_priority[f.priority]++;
     if (flag_summary.by_person[f.observed_person] != null) flag_summary.by_person[f.observed_person]++;
   }
-
-  // Await the pre-fetched conversation summary and verbal behavior results
-  const [conversationSummary, verbalBehavior] = await Promise.all([
-    conversationSummaryPromise,
-    verbalBehaviorPromise,
-  ]);
 
   // If credible threats or serious verbal safety concerns are detected, reflect in safety workflow
   if (verbalBehavior.summary?.safety_concerns_count > 0) {
@@ -396,22 +417,35 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   analysis.conversation_summary = conversationSummary;
   analysis.verbal_behavior = verbalBehavior;
 
-  // Extract structured Part 2 fields:
+  // Extract structured Part 2 fields with safety floor calibration:
   // 1. health_score & health_label
-  const health_score = typeof analysis.relationship_health_score === 'number'
-    ? analysis.relationship_health_score
-    : 70;
-  
+  let health_score = typeof analysis.relationship_health_score === 'number'
+    ? Math.max(0, Math.min(100, Math.round(analysis.relationship_health_score)))
+    : 65;
+
+  if (safety.triggered || flag_summary.by_priority.P0 > 0) {
+    health_score = Math.min(health_score, 42);
+  } else if (flag_summary.by_priority.P1 > 0) {
+    health_score = Math.min(health_score, 55);
+  }
+  analysis.relationship_health_score = health_score;
+
   const health_label = health_score >= 80 ? 'Warm & reciprocal'
     : health_score >= 65 ? 'Warming, but uneven'
     : health_score >= 45 ? 'Mixed signals & friction'
     : 'Strained & high friction';
 
-  // 2. sub_scores
+  // 2. sub_scores (normalized across all 8 lens dimension keys)
   const dims = analysis.dimensions || {};
-  const effort_balance = dims.effort_reciprocity?.score ?? dims.communication_quality?.score ?? 65;
-  const clarity = dims.listening_empathy?.score ?? dims.appreciation_respect?.score ?? 70;
-  const consistency = dims.emotional_support?.score ?? dims.conflict_handling?.score ?? 68;
+  const pickDimScore = (keys, fallback) => {
+    for (const k of keys) {
+      if (typeof dims[k]?.score === 'number') return dims[k].score;
+    }
+    return fallback;
+  };
+  const effort_balance = pickDimScore(['effort_reciprocity', 'investment_balance', 'workload_fairness', 'communication_quality'], 65);
+  const clarity = pickDimScore(['listening_empathy', 'clarity_boundaries', 'directness_honesty', 'appreciation_respect'], 68);
+  const consistency = pickDimScore(['emotional_support', 'consistency_follow_through', 'conflict_handling', 'boundary_respect'], 66);
   const sub_scores = {
     effort_balance,
     clarity,

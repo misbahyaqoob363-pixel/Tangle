@@ -13,14 +13,13 @@ if (!apiKey) {
   } catch (e) {}
 }
 
-// Fallback chain for resilience against high-demand 503 errors
+// Fallback chain for resilience against high-demand 503/429 errors
 const MODEL_FALLBACKS = [
   process.env.TAGGER_MODEL || 'gemini-3.1-flash-lite',
   'gemini-3.1-flash-lite',
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
   'gemini-flash-latest',
-  'gemini-3.8-flash',
 ];
 
 const MODELS = {
@@ -28,8 +27,10 @@ const MODELS = {
   synth: process.env.SYNTH_MODEL || 'gemini-3.1-flash-lite',
 };
 
-async function generateJSON({ model, system, prompt, schema, temperature = 0.2, retries = 3 }) {
-  const modelQueue = [model || MODELS.synth, ...MODEL_FALLBACKS.filter(m => m !== (model || MODELS.synth))];
+const REQUEST_TIMEOUT_MS = 25000;
+
+async function generateJSON({ model, system, prompt, schema, temperature = 0.2, retries = 1 }) {
+  const modelQueue = [...new Set([model || MODELS.synth, ...MODEL_FALLBACKS])];
   let lastErr;
 
   for (const currentModel of modelQueue) {
@@ -45,19 +46,22 @@ async function generateJSON({ model, system, prompt, schema, temperature = 0.2, 
         return res;
       } catch (err) {
         lastErr = err;
-        const shouldSwitchModel = err.message && (
-          err.message.includes('503') ||
-          err.message.includes('429') ||
-          err.message.includes('quota') ||
-          err.message.includes('high demand') ||
-          err.message.includes('UNAVAILABLE')
-        );
+        const msg = err.message || '';
+        const shouldSwitchModel =
+          msg.includes('503') ||
+          msg.includes('429') ||
+          msg.includes('404') ||
+          msg.includes('not found') ||
+          msg.includes('quota') ||
+          msg.includes('high demand') ||
+          msg.includes('UNAVAILABLE') ||
+          msg.includes('timed out');
         if (shouldSwitchModel) {
-          console.warn(`[Gemini Fallback] Model ${currentModel} returned ${err.message.slice(0, 80)}. Switching to next available fallback model in queue...`);
-          await new Promise(r => setTimeout(r, 400));
-          break; // break retry loop to immediately switch to next model
+          console.warn(`[Gemini Fallback] Model ${currentModel} returned ${msg.slice(0, 80)}. Switching model...`);
+          await new Promise(r => setTimeout(r, 250));
+          break; // immediately switch to next model
         }
-        await new Promise(r => setTimeout(r, 800 * Math.pow(2, attempt)));
+        await new Promise(r => setTimeout(r, 400 * (attempt + 1)));
       }
     }
   }
@@ -157,6 +161,9 @@ function callGeminiAPI({ model, system, prompt, schema, temperature }) {
       }
     );
 
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => {
+      req.destroy(new Error(`Gemini API request timed out after ${REQUEST_TIMEOUT_MS}ms (${model})`));
+    });
     req.on('error', err => reject(err));
     req.write(payload);
     req.end();
@@ -226,6 +233,9 @@ async function transcribeScreenshot({ imageBase64, mimeType = 'image/png', platf
       }
     );
 
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => {
+      req.destroy(new Error(`Gemini API request timed out after ${REQUEST_TIMEOUT_MS}ms (${model})`));
+    });
     req.on('error', err => reject(err));
     req.write(payload);
     req.end();

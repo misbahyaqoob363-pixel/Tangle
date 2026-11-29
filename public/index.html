@@ -4484,36 +4484,47 @@ function App(){
       let buffer = '';
       let finalData = null;
 
+      const processBlock = (block) => {
+        const dataLines = block
+          .split(/\r?\n/)
+          .filter(l => l.startsWith('data:'))
+          .map(l => l.slice(5).trim());
+        if (!dataLines.length) return;
+        const rawJson = dataLines.join('\n');
+        let msg = null;
+        try {
+          msg = JSON.parse(rawJson);
+        } catch(e) {
+          console.warn('Error parsing SSE JSON:', e);
+          return;
+        }
+        if (msg.type === 'progress') {
+          if (typeof msg.progress === 'number') setP(Math.round(msg.progress * 100));
+          if (msg.message) setStageMsg(msg.message);
+        } else if (msg.type === 'result') {
+          finalData = msg.data;
+        } else if (msg.type === 'error') {
+          throw new Error(msg.error || 'Pipeline error encountered');
+        }
+      };
+
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n\n');
-        buffer = lines.pop() || '';
-
-        for (const block of lines) {
-          const match = block.match(/^data:\s*(.+)$/m);
-          if (match) {
-            try {
-              const msg = JSON.parse(match[1]);
-              if (msg.type === 'progress') {
-                if (typeof msg.progress === 'number') setP(Math.round(msg.progress * 100));
-                if (msg.message) setStageMsg(msg.message);
-              } else if (msg.type === 'result') {
-                finalData = msg.data;
-              } else if (msg.type === 'error') {
-                throw new Error(msg.error || 'Pipeline error encountered');
-              }
-            } catch(e) {
-              console.warn('Error parsing SSE block:', e);
-            }
+        if (done) {
+          if (buffer.trim()) {
+            for (const block of buffer.split(/\r?\n\r?\n/)) processBlock(block);
           }
+          break;
         }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n\r?\n/);
+        buffer = lines.pop() || '';
+        for (const block of lines) processBlock(block);
       }
 
       clearInterval(timer);
       const j = finalData;
-      if (!j) throw new Error('Analysis completed but no payload received.');
+      if (!j) throw new Error('Analysis stream ended before receiving results (the chat may be too large or the server timed out). Please try again.');
 
       // Process events in chronological order with mascot reaction cadence before navigating
       if (Array.isArray(j.events) && j.events.length > 0) {

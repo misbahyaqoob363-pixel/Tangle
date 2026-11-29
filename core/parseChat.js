@@ -1,9 +1,17 @@
 // Multi-platform Chat Parser
 // Supports: WhatsApp, Instagram DMs, TikTok DMs, Telegram, iMessage, and generic "Name: message" transcripts.
 
-const WA_LINE = /^\u200e?\[?(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?\]?\s*[-–]?\s*([^:]{1,60}?):\s([\s\S]*)$/;
+const WA_LINE = /^\[?(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?\]?\s*[-–]?\s*([^:]{1,60}?):\s([\s\S]*)$/;
 const GENERIC_LINE = /^([A-Za-z0-9_\-\.\s]{1,40}):\s*([\s\S]+)$/;
 const TIMESTAMPED_GENERIC = /^\[?(\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AaPp][Mm])?)\]?\s*[-–]?\s*([A-Za-z0-9_\-\.\s]{1,40}):\s*([\s\S]+)$/;
+
+const WA_SYSTEM_LINE = /Messages and calls are end-to-end encrypted|security code changed|created group|added you|changed the subject|changed this group's icon|left$|removed |You deleted this message|This message was deleted|Missed (voice|video) call/i;
+
+function cleanLine(s) {
+  return (s || '')
+    .replace(/[\u200e\u200f\u202a-\u202e\ufeff]/g, '')
+    .replace(/[\u202f\u00a0]/g, ' ');
+}
 
 function parseChat(raw, { personAName, platform = 'auto' } = {}) {
   if (!raw || typeof raw !== 'string') {
@@ -21,11 +29,13 @@ function parseChat(raw, { personAName, platform = 'auto' } = {}) {
     }
   }
 
-  const lines = raw.replace(/\r/g, '').split('\n');
+  const lines = cleanLine(raw).replace(/\r/g, '').split('\n');
 
   // Strategy 1: Standard WhatsApp regex
   const waRows = [];
   for (const line of lines) {
+    if (!line.trim()) continue;
+    if (WA_SYSTEM_LINE.test(line)) continue;
     const m = line.match(WA_LINE);
     if (m) {
       waRows.push({ m, text: m[9] });
@@ -109,15 +119,44 @@ function formatWaMessages(rows, personAName) {
   return { messages, people };
 }
 
+function parseTimeStr(timeStr, dayOffset, fallbackTs) {
+  if (!timeStr) return fallbackTs;
+  const m = timeStr.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?/);
+  if (!m) return fallbackTs;
+  let hh = +m[1];
+  const mm = +m[2];
+  const ss = +(m[3] || 0);
+  if (m[4]) {
+    const pm = m[4].toLowerCase() === 'pm';
+    if (pm && hh < 12) hh += 12;
+    if (!pm && hh === 12) hh = 0;
+  }
+  const d = new Date(fallbackTs);
+  d.setHours(hh, mm, ss, 0);
+  d.setDate(d.getDate() + dayOffset);
+  return d.getTime();
+}
+
 function formatGenericMessages(rows, personAName) {
   const speakers = [];
   const baseTime = Date.now() - rows.length * 3 * 60000;
+  let prevTs = baseTime;
+  let dayOffset = 0;
 
   const messages = rows.map((r, i) => {
     if (!speakers.includes(r.sender)) speakers.push(r.sender);
+    let ts = baseTime + i * 3 * 60000;
+    if (r.timeStr) {
+      ts = parseTimeStr(r.timeStr, dayOffset, baseTime);
+      if (ts < prevTs) {
+        dayOffset += 1;
+        ts = parseTimeStr(r.timeStr, dayOffset, baseTime);
+      }
+    }
+    prevTs = ts;
     return {
       id: i,
-      ts: baseTime + i * 3 * 60000,
+      ts,
       sender: r.sender,
       text: r.text,
       isMedia: /\[(?:image|video|photo|attachment|reel|tiktok|sticker|media)\]/i.test(r.text)

@@ -12,6 +12,7 @@
 
 const { generateJSON: generateGeminiJSON, MODELS } = require('./gemini');
 const aiProvider = require('./aiProvider');
+const { parseChat } = require('./parseChat');
 
 /**
  * Dispatch JSON generation through the unified AI Provider abstraction.
@@ -213,12 +214,81 @@ function retrieveAdvisorContext({ question, analysis, chatText, conversationHist
     }
   }
 
+const STOPWORDS = new Set(['the','and','for','that','this','with','what','when','where','why','how','should','could','would','from','have','about','into','your','they','them','their','been','were','just','like','really','very','much','more','some','here','there','then','than']);
+
+function searchChatTranscript(chatText, analysisMessages, question, people) {
+  let msgs = [];
+  if (chatText && typeof chatText === 'string' && chatText.trim().length > 20) {
+    try {
+      const parsed = parseChat(chatText, { personAName: people?.A });
+      msgs = parsed.messages || [];
+    } catch (e) {}
+  }
+  if (!msgs.length && analysisMessages && typeof analysisMessages === 'object') {
+    msgs = Object.entries(analysisMessages).map(([id, m]) => ({
+      id: Number(id),
+      ts: m.ts || Date.now(),
+      person: m.person || 'A',
+      sender: m.person === 'B' ? (people?.B || 'Person B') : (people?.A || 'Person A'),
+      text: m.text || ''
+    })).sort((a, b) => a.id - b.id);
+  }
+  if (!msgs.length) return [];
+
+  const tokens = (question || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 2 && !STOPWORDS.has(w));
+
+  const picked = new Map();
+  if (tokens.length > 0) {
+    const scored = msgs.map((m, idx) => {
+      const low = (m.text || '').toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (low.includes(tok)) score += 3;
+      }
+      if (m.text && m.text.length > 25) score += 0.5;
+      return { idx, m, score };
+    }).filter(x => x.score >= 3).sort((a, b) => b.score - a.score).slice(0, 10);
+
+    for (const hit of scored) {
+      for (let d = -1; d <= 1; d++) {
+        const neighbor = msgs[hit.idx + d];
+        if (neighbor) picked.set(neighbor.id, neighbor);
+      }
+    }
+  }
+
+  // Always include the latest 12 messages so advisor knows the current state of the chat
+  for (const m of msgs.slice(-12)) {
+    picked.set(m.id, m);
+  }
+
+  return Array.from(picked.values())
+    .sort((a, b) => a.id - b.id)
+    .slice(0, 24)
+    .map(m => {
+      const d = m.ts ? new Date(m.ts).toISOString().slice(0, 16).replace('T', ' ') : '';
+      const speaker = m.sender || (m.person === 'B' ? (people?.B || 'Person B') : (people?.A || 'Person A'));
+      return `[#${m.id}${d ? ' | ' + d : ''}] ${speaker}: ${String(m.text || '').slice(0, 240)}`;
+    });
+}
+
+  const transcriptExcerpts = searchChatTranscript(chatText, analysis.messages, question, people);
+
   return {
     hasAnalysis: true,
     relationship: {
       category: lens,
       people,
       healthScore: a.relationship_health_score !== undefined ? a.relationship_health_score : null,
+      subScores: analysis.sub_scores || a.sub_scores || null,
+      spanDays: metrics.span_days || null,
+      totalMessages: metrics.total_messages || null,
+      hotColdIndex: metrics.hot_cold_index ?? null,
+      overfunctioningDriver: metrics.overfunctioning_driver || null,
       blueprint: a.psychological_pattern_blueprint || null,
       summary: a.summary || convSum.overview || '',
       recurringUnhealthy: convSum.recurring_unhealthy_patterns || [],
@@ -231,14 +301,18 @@ function retrieveAdvisorContext({ question, analysis, chatText, conversationHist
           initiation_share: mA.initiation_share_pct || 0,
           volume_share: mA.message_share_pct || 0,
           unanswered: mA.left_unanswered_share_pct || 0,
-          median_latency: mA.median_reply || 'n/a'
+          median_latency: mA.median_reply || 'n/a',
+          reply_trend: mA.reply_trend?.direction || 'stable',
+          double_texts: mA.double_texts || 0
         },
         B: {
           name: people.B,
           initiation_share: mB.initiation_share_pct || 0,
           volume_share: mB.message_share_pct || 0,
           unanswered: mB.left_unanswered_share_pct || 0,
-          median_latency: mB.median_reply || 'n/a'
+          median_latency: mB.median_reply || 'n/a',
+          reply_trend: mB.reply_trend?.direction || 'stable',
+          double_texts: mB.double_texts || 0
         }
       },
       relevantFlags: selectedFlags.map(f => ({
@@ -249,9 +323,10 @@ function retrieveAdvisorContext({ question, analysis, chatText, conversationHist
       })),
       sayDoGaps: sayDo.map(g => ({
         claim: g.claim,
-        reality: g.interpretation
+        reality: g.interpretation || g.description || g.reality
       })),
-      quoteEvidence: uniqueQuotes.slice(0, 8),
+      quoteEvidence: uniqueQuotes.slice(0, 10),
+      transcriptExcerpts,
       actionPlan: a.action_plan || {}
     }
   };
@@ -431,19 +506,14 @@ threats, or self-harm, drop the tactical tone: be warm and direct,
 take it seriously, and mention relevant support resources. Do not add
 safety boilerplate when these signals are absent.
 
-G. STYLE AND ACCURACY
-- Default to 4-5 sentences, plain conversational language, no clinical
-  jargon. Go longer only if the user asks for detail.
-- Ask at most ONE adaptive follow-up question, and only if the answer
-  would materially change your advice.
-- Cite verbatim message quotes with IDs and timestamps for any claim
-  about what someone said or did.
-- Do not diagnose psychiatric conditions or assert unprovable internal
-  motives. Describe observable patterns instead ("replies drop off
-  after you raise plans," not "she's avoidant").
-- Never say: "I can't help with that" (outside section E), "you
-  should consider," "have you thought about whether this is healthy,"
-  or "it's important to respect."
+G. STYLE, ANTI-GENERIC MANDATE & ACCURACY
+- NEVER give generic, reusable relationship advice that could apply to any couple without reading this chat.
+- ALWAYS name the actual participants, reference at least one concrete metric or pattern (e.g., initiation %, median reply time, double-texts, say-do gap), and cite verbatim quotes from the chat (#id + exact phrase).
+- Default to 4-5 crisp sentences, plain conversational language, no clinical jargon. Go longer only if the user asks for detail.
+- Ask at most ONE adaptive follow-up question, and only if the answer would materially change your advice.
+- Cite verbatim message quotes with IDs and timestamps for any claim about what someone said or did.
+- Do not diagnose psychiatric conditions or assert unprovable internal motives. Describe observable patterns instead ("replies drop off after you raise plans," not "she's avoidant").
+- Never say: "I can't help with that" (outside section E), "you should consider," "have you thought about whether this is healthy," or "it's important to respect."
 
 EXAMPLES OF TARGET BEHAVIOR
 
@@ -562,17 +632,19 @@ function buildAdvisorPrompt({ question, retrievedContext, conversationHistory = 
   } else {
     const r = retrievedContext.relationship;
     contextSummary = `UPLOADED CHAT EVIDENCE & PROFILES:
-Relationship Lens: ${r.category}
-Participants: ${r.people.A} and ${r.people.B}
-Composite Health Score: ${r.healthScore !== null ? `${r.healthScore}/100` : 'Not computed'}
+Relationship Lens: ${r.category} (${r.spanDays ?? '?'} days, ${r.totalMessages ?? '?'} messages)
+Participants: ${r.people.A} (User) and ${r.people.B}
+Composite Health Score: ${r.healthScore !== null ? `${r.healthScore}/100` : 'Not computed'} | Over-functioning: ${r.overfunctioningDriver || 'n/a'} | Hot/Cold Index: ${r.hotColdIndex ?? 'n/a'}
 Pattern Blueprint: ${r.blueprint || r.summary}
-Metrics - ${r.people.A}: Initiation ${r.metrics.A.initiation_share}%, Volume ${r.metrics.A.volume_share}%, Unanswered ${r.metrics.A.unanswered}%
-Metrics - ${r.people.B}: Initiation ${r.metrics.B.initiation_share}%, Volume ${r.metrics.B.volume_share}%, Unanswered ${r.metrics.B.unanswered}%
+Metrics - ${r.people.A}: Initiation ${r.metrics.A.initiation_share}%, Volume ${r.metrics.A.volume_share}%, Unanswered ${r.metrics.A.unanswered}%, Median Reply ${r.metrics.A.median_latency} (${r.metrics.A.reply_trend}), Double-texts ${r.metrics.A.double_texts}
+Metrics - ${r.people.B}: Initiation ${r.metrics.B.initiation_share}%, Volume ${r.metrics.B.volume_share}%, Unanswered ${r.metrics.B.unanswered}%, Median Reply ${r.metrics.B.median_latency} (${r.metrics.B.reply_trend}), Double-texts ${r.metrics.B.double_texts}
 Recurring Unhealthy Patterns: ${JSON.stringify(r.recurringUnhealthy.slice(0, 3))}
 Positive Supportive Patterns: ${JSON.stringify(r.positivePatterns.slice(0, 2))}
 Relevant Behavioral Flags: ${JSON.stringify(r.relevantFlags)}
 Say-Do Gaps: ${JSON.stringify(r.sayDoGaps)}
-Verified Verbatim Quotes: ${JSON.stringify(r.quoteEvidence)}`;
+Verified Verbatim Quotes: ${JSON.stringify(r.quoteEvidence)}
+RELEVANT TRANSCRIPT EXCERPTS (Actual messages from this chat):
+${(r.transcriptExcerpts || []).join('\n')}`;
   }
 
   const prompt = `${contextSummary}
@@ -654,8 +726,12 @@ async function consultAdvisor({ question, analysis, chatText, conversationHistor
     conversationHistory
   });
 
-  // STEP 1: Risk Router
-  const risk = await runRiskRouter({ question, conversationHistory, provider: activeProvider });
+  // STEP 1: Fast pre-screen + Risk Router only when safety/distress signals exist
+  const safetySignalRe = /\b(kill|suicide|self-harm|hurt myself|end my life|hit me|scared of|threat|stalking|afraid for my safety|abuse)\b/i;
+  let risk = { route: 'normal', reason: 'fast_pass' };
+  if (safetySignalRe.test(question) || analysis?.safety?.triggered) {
+    risk = await runRiskRouter({ question, conversationHistory, provider: activeProvider });
+  }
   console.log(`[Advisor Router] Route: ${risk.route} (Reason: ${risk.reason || 'none'})`);
 
   // STEP 1A: If safety, run Safety-Mode Prompt and return immediately
@@ -701,12 +777,16 @@ async function consultAdvisor({ question, analysis, chatText, conversationHistor
 
   let draftText = response?.directResponse || response?.recommendation || '';
 
-  // STEP 3: Deflection Checker
-  const deflectionCheck = await runDeflectionChecker({
-    question,
-    draftAnswer: draftText,
-    provider: activeProvider
-  });
+  // STEP 3: Deflection Checker (only invoke LLM QA if deflection phrases appear)
+  const deflectionHeuristic = /\b(i can't help with that|i cannot help|i'd gently encourage|have you considered|consider talking|open communication|only you can know|it's important to respect)\b/i;
+  let deflectionCheck = { deflected: false, reason: 'fast_pass' };
+  if (deflectionHeuristic.test(draftText)) {
+    deflectionCheck = await runDeflectionChecker({
+      question,
+      draftAnswer: draftText,
+      provider: activeProvider
+    });
+  }
   console.log(`[Advisor Deflection QA] Deflected: ${deflectionCheck.deflected} (Reason: ${deflectionCheck.reason || 'none'})`);
 
   // STEP 4: If deflected, regenerate ONCE with the retry line

@@ -170,36 +170,48 @@ const handler = async (req, res) => {
         if (isStream) {
           res.writeHead(200, {
             'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache',
-            'Connection': 'keep-alive'
+            'Cache-Control': 'no-cache, no-transform',
+            'Connection': 'keep-alive',
+            'X-Accel-Buffering': 'no'
           });
+
+          const keepalive = setInterval(() => {
+            try { res.write(': keepalive\n\n'); } catch (e) {}
+          }, 4000);
 
           const onProgress = (evt) => {
-            res.write(`data: ${JSON.stringify({ type: 'progress', ...evt })}\n\n`);
+            try { res.write(`data: ${JSON.stringify({ type: 'progress', ...evt })}\n\n`); } catch (e) {}
           };
 
-          const result = await analyze({
-            chatText: rawChat,
-            lensId: selectedLens,
-            personAName,
-            context,
-            onProgress
-          });
+          try {
+            const result = await analyze({
+              chatText: rawChat,
+              lensId: selectedLens,
+              personAName,
+              context,
+              onProgress
+            });
 
-          // Save report to Supabase asynchronously
-          saveAnalysisReport({
-            userId: body.userId || null,
-            sessionId: body.sessionId || null,
-            lensId: selectedLens,
-            result
-          }).then(saveRes => {
-            if (saveRes.success) {
-              result.id = saveRes.report.id;
+            // Save report before closing stream so result.id is returned and not frozen by serverless teardown
+            try {
+              const saveRes = await saveAnalysisReport({
+                userId: body.userId || null,
+                sessionId: body.sessionId || null,
+                lensId: selectedLens,
+                result
+              });
+              if (saveRes.success) {
+                result.id = saveRes.report.id;
+              }
+            } catch (e) {
+              console.warn('[Neon] save error:', e.message);
             }
-          }).catch(e => console.warn('[Neon] async save error:', e.message));
 
-          res.write(`data: ${JSON.stringify({ type: 'result', data: result })}\n\n`);
-          return res.end();
+            res.write(`data: ${JSON.stringify({ type: 'result', data: result })}\n\n`);
+            return res.end();
+          } finally {
+            clearInterval(keepalive);
+          }
         }
 
         const result = await analyze({

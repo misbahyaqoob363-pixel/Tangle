@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "pages/api/[...slug].js": {
+      "maxDuration": 60
+    }
+  }
+}
