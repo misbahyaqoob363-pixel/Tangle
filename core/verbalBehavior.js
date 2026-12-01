@@ -95,6 +95,14 @@ const CLASSIFICATIONS = {
     defaultSeverity: 'low',
     description: 'Available messages do not provide enough context to determine function; preference for uncertainty over accusation.',
   },
+  protective_concern_or_tough_love: {
+    id: 'protective_concern_or_tough_love',
+    label: 'Protective Concern / Care-Motivated Scolding (No Abuse Flag)',
+    isAbuse: false,
+    defaultPriority: 'NO_FLAG',
+    defaultSeverity: 'none',
+    description: 'Firm scolding, lecturing, or blunt warning motivated by genuine care for the recipient\'s wellbeing (health, safety, studies, career) without humiliating intent.',
+  },
 };
 
 // Lexicons and patterns that identify candidate messages requiring context-aware evaluation
@@ -189,6 +197,7 @@ const episodeAnalysisSchema = {
               'discriminatory_or_identity_based_abuse',
               'deliberate_provocation_to_induce_blocking_or_disengagement',
               'ambiguous_or_insufficient_context',
+              'protective_concern_or_tough_love',
             ],
           },
           secondary_tags: { type: 'array', items: { type: 'string' } },
@@ -265,6 +274,7 @@ CLASSIFICATION RULES:
 9. "discriminatory_or_identity_based_abuse" (P1): Slurs or demeaning language targeting personal identity.
 10. "deliberate_provocation_to_induce_blocking_or_disengagement": Insulting language where the sender explicitly states or strongly indicates they wanted the recipient to block them (e.g. "You're useless" followed by "I said that because I wanted you to block me"). Link both messages into one finding.
 11. "ambiguous_or_insufficient_context": Context is insufficient to determine intent; prefer uncertainty over false accusations. When an isolated word or extremely brief exchange (e.g. bare "idiot" followed by "what?") lacks surrounding context to determine interpersonal dynamic or tone, classify as "ambiguous_or_insufficient_context" with no abuse assertion.
+12. "protective_concern_or_tough_love" (NO ABUSE FLAG): Firm scolding, lecturing, or blunt warning motivated by genuine care for the recipient's wellbeing (health, safety, studies, career, avoiding harm) without humiliating or degrading intent. NEVER classify care-motivated scolding as directed_insult_or_verbal_aggression or rudeness.
 
 SYMMETRY & OBJECTIVITY:
 - Treat Person A and Person B by the exact same standard.

@@ -2,14 +2,14 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f5f7">
-<title>UnTangle — Relationship Intelligence</title>
+<title>Relationship Intelligence</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('rel-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){document.documentElement.dataset.theme='light'}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <style>
 /* ==========================================================================
-   UnTangle NEO-BRUTALISM DESIGN SYSTEM (LIGHT & DARK)
+   TANGLE NEO-BRUTALISM DESIGN SYSTEM (LIGHT & DARK)
    - Crisp 2.5px outlines & zero-blur offset drop shadows
    - High-contrast, playful, competitor-beating aesthetic
    - Clean Dark Mode (Deep Obsidian + Crisp Borders + Pop Accents)
@@ -1251,9 +1251,9 @@ const NumberedStep=({step=1,title='',desc='',className=''})=>h`<div className=${
   </div>
 </div>`;
 
-/* ---------- UnTangle Dual Mascot Characters: CORAL & PURPLE ---------- */
+/* ---------- TANGLE Dual Mascot Characters: CORAL & PURPLE ---------- */
 
-/* ---------- UnTangle BOLD COMIC STICKER MASCOTS (CORAL & PURPLE) ---------- */
+/* ---------- TANGLE BOLD COMIC STICKER MASCOTS (CORAL & PURPLE) ---------- */
 
 /* ---------- AUTHENTIC 3D CLAY MASCOTS & AVATARS ---------- */
 
@@ -1335,7 +1335,7 @@ const ThemeMascot = ({ role = 'welcome', size = 140, className = '', style = {} 
 
   const src = isDark ? (darkMap[role] || darkMap.welcome) : (lightMap[role] || lightMap.welcome);
 
-  return h`<img src=${src} alt="UnTangle Mascot" className=${className} style=${{
+  return h`<img src=${src} alt="TANGLE Mascot" className=${className} style=${{
     width: px + 'px',
     height: px + 'px',
     maxWidth: px + 'px',
@@ -1992,7 +1992,7 @@ const AuthService = {
       if (p.user_char) store.set('rel-user-character', p.user_char);
       if (p.them_char) store.set('rel-them-character', p.them_char);
       const userObj = {
-        id: p.id, name: p.name, email: p.email, role: p.role || 'UnTangle Member',
+        id: p.id, name: p.name, email: p.email, role: p.role || 'TANGLE Member',
         bio: p.bio || '', character: p.user_char || 'sparky',
         joined: p.created_at ? new Date(p.created_at).toLocaleDateString() : 'November 2026'
       };
@@ -2063,7 +2063,7 @@ function SignInScreen({onSuccess,navTo,registeredEmail=''}){
   return h`<div style=${{display:'flex',flexDirection:'column',gap:12}}>
     <div className="auth-branding-header">
       <div style=${{display:'inline-flex',alignItems:'center',gap:6,background:'var(--surface)',color:'var(--tx)',border:'2px solid var(--bd)',padding:'3px 14px',borderRadius:20,fontSize:11.5,fontWeight:800,letterSpacing:'0.04em',textTransform:'uppercase',boxShadow:'2px 2px 0px rgba(15,14,23,0.45)',marginBottom:8}}>
-        <span>💥</span> UnTangle
+        <span>💥</span> TANGLE
       </div>
       <div style=${{fontSize:13,fontWeight:700,color:'var(--tx-secondary)',letterSpacing:'-0.01em',marginBottom:10}}>
         Understand. Connect. Grow.
@@ -2194,7 +2194,7 @@ function SignUpScreen({onSuccess,navTo}){
   return h`<div style=${{display:'flex',flexDirection:'column',gap:12}}>
     <div className="auth-branding-header">
       <div style=${{display:'inline-flex',alignItems:'center',gap:6,background:'var(--surface)',color:'var(--tx)',border:'2px solid var(--bd)',padding:'3px 14px',borderRadius:20,fontSize:11.5,fontWeight:800,letterSpacing:'0.04em',textTransform:'uppercase',boxShadow:'2px 2px 0px rgba(15,14,23,0.45)',marginBottom:8}}>
-        <span>💥</span> UnTangle
+        <span>💥</span> TANGLE
       </div>
       <div style=${{fontSize:13,fontWeight:700,color:'var(--tx-secondary)',letterSpacing:'-0.01em',marginBottom:10}}>
         Let's get started!
@@ -2333,32 +2333,9 @@ function ForgotPasswordScreen({navTo,setToast}){
   </div>`;
 }
 
-function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,onOpenAdvisor,currentAnalysis,exportPDF,navTo,setToast,initialTab='profile'}){
-  const[activeTab,setActiveTab]=useState(['privacy','account','analyses','chats'].includes(initialTab)?initialTab:'profile');
+function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,currentAnalysis,exportPDF,navTo,setToast,initialTab='profile'}){
+  const[activeTab,setActiveTab]=useState(initialTab==='privacy'||initialTab==='account'?initialTab:'profile');
   const[editingProfile,setEditingProfile]=useState(false);
-  const[savedReports,setSavedReports]=useState(()=>{
-    try{
-      const raw=store.get('rel-saved-analyses');
-      const parsed=raw&&raw!=='null'?JSON.parse(raw):[];
-      return Array.isArray(parsed)?parsed:[];
-    }catch(e){return []}
-  });
-  const[advisorThreads,setAdvisorThreads]=useState(()=>{
-    try{
-      const list=[];
-      for(let i=0;i<localStorage.length;i++){
-        const k=localStorage.key(i);
-        if(k && k.startsWith('rel-advisor-thread-')){
-          const raw=localStorage.getItem(k);
-          const msgs=raw && raw!=='null' ? JSON.parse(raw) : [];
-          if(Array.isArray(msgs) && msgs.length>0){
-            list.push({ key:k, suffix:k.replace('rel-advisor-thread-',''), messages:msgs });
-          }
-        }
-      }
-      return list;
-    }catch(e){return []}
-  });
 
   const[name,setName]=useState(user?.name||'');
   const[email,setEmail]=useState(user?.email||'');
@@ -2442,24 +2419,7 @@ function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,onOpen
     });
   };
 
-  const deleteSavedReport=(id)=>{
-    const next=savedReports.filter(r=>r.id!==id);
-    setSavedReports(next);
-    try{ store.set('rel-saved-analyses', JSON.stringify(next)); }catch(e){}
-    fetch('/api/report?id='+encodeURIComponent(id), { method:'DELETE' }).catch(()=>{});
-    if(setToast)setToast('Analysis deleted');
-  };
-
-  const deleteAdvisorThread=(key)=>{
-    setAdvisorThreads(prev=>prev.filter(t=>t.key!==key));
-    try{ localStorage.removeItem(key); }catch(e){}
-    fetch('/api/advisor/messages?conversationId='+encodeURIComponent(key), { method:'DELETE' }).catch(()=>{});
-    if(setToast)setToast('AI chat deleted');
-  };
-
   const menuRows = [
-    { icon: '📊', label: 'My Analyses', sub: `${savedReports.length} saved relationship report${savedReports.length===1?'':'s'}`, action: ()=>{ setEditingProfile(false); setActiveTab('analyses'); } },
-    { icon: '💬', label: 'Advisor Chats', sub: `${advisorThreads.length} saved AI conversation${advisorThreads.length===1?'':'s'}`, action: ()=>{ setEditingProfile(false); setActiveTab('chats'); } },
     { icon: '✏️', label: 'Edit Profile & Avatars', sub: 'Name, email, bio & characters', action: ()=>{ setActiveTab('profile'); setEditingProfile(true); } },
     { icon: theme==='dark'?'☀️':'🌙', label: 'Appearance', sub: theme==='dark' ? 'Dark Mode (Devil)' : 'Light Mode (Heart & Star)', action: flip },
     { icon: '🔒', label: 'Privacy & Security', sub: 'Encryption, anonymization & password', action: ()=>{ setEditingProfile(false); setActiveTab('privacy'); } },
@@ -2469,78 +2429,7 @@ function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,onOpen
   return h`<div className="scr">
     ${activeTab!=='profile'&&h`<div style=${{display:'flex',alignItems:'center',gap:10,marginBottom:4}}>
       <button className="ib" onClick=${()=>setActiveTab('profile')}><${Icon} name="back"/></button>
-      <div style=${{fontSize:16,fontWeight:800,color:'var(--tx)'}}>${activeTab==='analyses'?'My Analyses':activeTab==='chats'?'Advisor Chats':activeTab==='privacy'?'Privacy & Security':'Account Settings'}</div>
-    </div>`}
-
-    ${activeTab==='analyses'&&h`<div style=${{display:'grid',gap:12}}>
-      ${savedReports.length===0?h`<div className="bold-card" style=${{textAlign:'center',padding:'26px 18px'}}>
-        <${ThemeMascot} role="happy" size=${84} />
-        <div style=${{fontSize:16,fontWeight:800,marginTop:8,color:'var(--tx)'}}>No Saved Analyses Yet</div>
-        <div style=${{fontSize:12.5,color:'var(--tx-secondary)',margin:'6px 0 16px',lineHeight:1.45}}>
-          Upload a WhatsApp chat to generate your first relationship report.
-        </div>
-        <button className="btn" onClick=${()=>navTo('upload')}>Upload a Chat →</button>
-      </div>`:savedReports.map(rep=>h`<div key=${rep.id} className="bold-card" style=${{padding:'14px 15px'}}>
-        <div style=${{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:10,marginBottom:6}}>
-          <div>
-            <div style=${{fontSize:15,fontWeight:800,color:'var(--tx)'}}>${rep.title||'Saved Analysis'}</div>
-            <div style=${{fontSize:11.5,fontWeight:700,color:'var(--tx-secondary)'}}>${rep.lensLabel||rep.lens||'Analysis'} • ${rep.date||''}</div>
-          </div>
-          <div style=${{background:'var(--yellow)',color:'#0F0E17',border:'2px solid var(--bd)',borderRadius:999,padding:'3px 10px',fontSize:12,fontWeight:800,flex:'none'}}>
-            ${rep.score??'—'}/100
-          </div>
-        </div>
-        ${rep.summary&&h`<div style=${{fontSize:12,lineHeight:1.45,color:'var(--tx-secondary)',marginBottom:12}}>${rep.summary}</div>`}
-        <div style=${{display:'flex',gap:8}}>
-          <button className="btn" style=${{flex:1,padding:'9px 10px',fontSize:12.5}} onClick=${()=>{
-            if(rep.payload){
-              try{store.set('rel-active-analysis',JSON.stringify(rep.payload))}catch(e){}
-              onViewAnalysis(rep.payload);
-            }
-          }}>Open Analysis</button>
-          <button className="ib" title="Delete report" onClick=${()=>deleteSavedReport(rep.id)} style=${{color:'var(--bad)'}}>🗑️</button>
-        </div>
-      </div>`)}
-    </div>`}
-
-    ${activeTab==='chats'&&h`<div style=${{display:'grid',gap:12}}>
-      ${advisorThreads.length===0?h`<div className="bold-card" style=${{textAlign:'center',padding:'26px 18px'}}>
-        <${ThemeMascot} role="advisor" size=${84} />
-        <div style=${{fontSize:16,fontWeight:800,marginTop:8,color:'var(--tx)'}}>No Advisor Chats Yet</div>
-        <div style=${{fontSize:12.5,color:'var(--tx-secondary)',margin:'6px 0 16px',lineHeight:1.45}}>
-          Ask the AI Advisor about any analyzed chat and your conversation will appear here.
-        </div>
-        <button className="btn" onClick=${()=>navTo('advisor')}>Open AI Advisor →</button>
-      </div>`:advisorThreads.map(th=>{
-        const lastMsg=th.messages[th.messages.length-1];
-        const matched=savedReports.find(r=>{
-          const k=(r.payload?.people?.A||'A')+'-'+(r.payload?.people?.B||'B')+'-'+(r.payload?.lens||'lens');
-          return k===th.suffix;
-        });
-        return h`<div key=${th.key} className="bold-card" style=${{padding:'14px 15px'}}>
-          <div style=${{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:6}}>
-            <div style=${{fontSize:15,fontWeight:800,color:'var(--tx)'}}>${matched?.title || (th.suffix==='general' ? 'General Relationship Chat' : th.suffix.replace(/-/g,' · '))}</div>
-            <span style=${{background:'var(--purple-soft)',color:'var(--purple)',border:'1.5px solid var(--bd)',borderRadius:999,padding:'2px 9px',fontSize:11,fontWeight:800}}>
-              ${th.messages.length} msg${th.messages.length===1?'':'s'}
-            </span>
-          </div>
-          <div style=${{fontSize:12,lineHeight:1.45,color:'var(--tx-secondary)',marginBottom:12}}>
-            ${(lastMsg?.text || lastMsg?.content || 'Tap to continue this conversation.').slice(0, 120)}
-          </div>
-          <div style=${{display:'flex',gap:8}}>
-            <button className="btn" style=${{flex:1,padding:'9px 10px',fontSize:12.5}} onClick=${()=>{
-              if(matched?.payload){
-                try{store.set('rel-active-analysis',JSON.stringify(matched.payload))}catch(e){}
-                if(onOpenAdvisor)onOpenAdvisor(matched.payload);
-                else navTo('advisor');
-              } else {
-                navTo('advisor');
-              }
-            }}>Continue AI Chat →</button>
-            <button className="ib" title="Delete chat" onClick=${()=>deleteAdvisorThread(th.key)} style=${{color:'var(--bad)'}}>🗑️</button>
-          </div>
-        </div>`;
-      })}
+      <div style=${{fontSize:16,fontWeight:800,color:'var(--tx)'}}>${activeTab==='privacy'?'Privacy & Security':'Account Settings'}</div>
     </div>`}
 
     ${activeTab==='profile'&&h`<div>
@@ -2617,7 +2506,7 @@ function SettingsScreen({user,setUser,theme,flip,onSignOut,onViewAnalysis,onOpen
             ${user?.email||'guest@tangle.app'}
           </div>
           <div className="pill" style=${{marginBottom:10}}>
-            ★ ${user?.role||'UnTangle Member'}
+            ★ ${user?.role||'TANGLE Member'}
           </div>
           <div style=${{fontSize:12.5,fontWeight:600,color:'var(--tx-secondary)',lineHeight:1.4,maxWidth:290,margin:'0 auto'}}>
             ${user?.bio||'Decoding chat patterns & spotting mixed signals.'}
@@ -2710,7 +2599,7 @@ function WelcomeScreen({onStart}){
   return h`<div className="scr" style=${{display:'flex',flexDirection:'column',justifyContent:'space-between',minHeight:'76vh',padding:'8px 4px 12px'}}>
     <div style=${{textAlign:'center',padding:'8px 6px'}}>
       <div className="pill sticker-tilt" style=${{marginBottom:14}}>
-        ⚡ UnTangle • RELATIONSHIP LAB
+        ⚡ TANGLE • RELATIONSHIP LAB
       </div>
 
       <h1 style=${{margin:'0 0 8px',fontSize:31,fontWeight:800,letterSpacing:'-0.03em',lineHeight:1.12,color:'var(--tx)'}}>
@@ -2969,75 +2858,68 @@ function TranscriptReview({transcript,setTranscript,onConfirm,onBack}){
 
 /* ---------- Page 4: Loading Screen (macOS / iOS Style) ---------- */
 function Loading({p, stageMsg, activeEvent}){
-  const pct = Math.min(100, Math.max(8, Math.round(p || 18)));
   const steps=[
-    { name: 'Reading Chats', sub: 'Scanning timestamps & message flow', role: 'thinking', emoji: '🔍' },
-    { name: 'Finding Patterns', sub: 'Checking pacing, effort & Say-Do gaps', role: 'analyzing', emoji: '🧩' },
-    { name: 'Generating Insights', sub: 'Crafting evidence-backed takeaways', role: 'happy', emoji: '✨' }
+    { name: 'Reading Chats', stage: 'parse' },
+    { name: 'Finding Patterns', stage: 'metrics' },
+    { name: 'Generating Insights', stage: 'synthesis' }
   ];
-  const activeIdx = pct >= 70 ? 2 : pct >= 38 ? 1 : 0;
 
-  return h`<div className="scr" style=${{textAlign:'center',padding:'16px 0'}}>
-    <style>${`
-      @keyframes utFloat { 0%,100%{ transform:translateY(0px) rotate(-1deg); } 50%{ transform:translateY(-9px) rotate(2deg); } }
-      @keyframes utPulse { 0%,100%{ transform:scale(1); opacity:.85; } 50%{ transform:scale(1.08); opacity:1; } }
-      @keyframes utSpark { 0%,100%{ transform:translateY(0) scale(.9); opacity:.6; } 50%{ transform:translateY(-6px) scale(1.15); opacity:1; } }
-    `}</style>
-    <div className="pill Good" style=${{marginBottom:10}}>✨ Live Investigation</div>
-    <h2 style=${{fontSize:24,fontWeight:800,letterSpacing:'-0.03em',margin:'0 0 6px',color:'var(--tx)'}}>
-      UnTangling your connection...
+  return h`<div className="scr" style=${{textAlign:'center',padding:'20px 0'}}>
+    
+    <div className="pill Good" style=${{marginBottom:10}}>Live Investigation</div>
+    <h2 style=${{fontSize:25,fontWeight:800,letterSpacing:'-0.03em',margin:'0 0 6px',color:'var(--ink)'}}>
+      Analyzing your connection...
     </h2>
-    <p style=${{marginBottom:16,fontSize:13.5,fontWeight:600,color:'var(--tx-secondary)'}}>
-      ${stageMsg || 'Our mascots are reading between the lines!'}
+    <p style=${{marginBottom:24,fontSize:13.5,fontWeight:600,color:'var(--tx-secondary)'}}>
+      ${stageMsg || 'This will just take a moment!'}
     </p>
 
-    <div style=${{position:'relative',display:'inline-flex',justifyContent:'center',alignItems:'center',marginBottom:18,padding:'10px 28px'}}>
-      <span style=${{position:'absolute',top:6,left:8,fontSize:20,animation:'utSpark 1.8s ease-in-out infinite'}}>✨</span>
-      <span style=${{position:'absolute',top:14,right:6,fontSize:18,animation:'utSpark 2.1s ease-in-out infinite .4s'}}>💜</span>
-      <span style=${{position:'absolute',bottom:10,left:14,fontSize:18,animation:'utSpark 2.3s ease-in-out infinite .8s'}}>💛</span>
-      <div style=${{animation:'utFloat 2.6s ease-in-out infinite'}}>
-        <${ThemeMascot} role=${steps[activeIdx].role} size=${188} />
-      </div>
+    
+    <div style=${{display:'flex',justifyContent:'center',alignItems:'center',marginBottom:28}}>
+      <${ThemeMascot} role="analyzing" size=${235} />
     </div>
 
-    <div className="bold-card" style=${{marginBottom:14,padding:'14px',background:'var(--surface)',textAlign:'left',display:'grid',gap:10}}>
-      ${steps.map((s, idx) => {
-        const isDone = idx < activeIdx || pct >= 99;
-        const isCurrent = idx === activeIdx && pct < 99;
-        return h`<div key=${s.name} style=${{
-          display:'flex',alignItems:'center',gap:12,padding:'10px 12px',borderRadius:14,
-          border:'2px solid var(--bd)',
-          background: isDone ? 'var(--mint-soft)' : isCurrent ? 'var(--yellow-soft)' : 'var(--surface-elevated)',
-          boxShadow: isCurrent ? '3px 3px 0px var(--bd)' : 'none',
-          opacity: (!isDone && !isCurrent) ? 0.65 : 1,
-          transition:'all .25s ease'
-        }}>
-          <div style=${{
-            width:42,height:42,borderRadius:12,border:'2px solid var(--bd)',
-            background: isDone ? 'var(--mint)' : isCurrent ? 'var(--yellow)' : 'var(--surface)',
-            display:'grid',placeItems:'center',flex:'none',
-            animation: isCurrent ? 'utPulse 1.4s ease-in-out infinite' : 'none'
-          }}>
-            ${isDone ? h`<span style=${{color:'#FFF',fontSize:18,fontWeight:800}}>✓</span>` : h`<${ThemeMascot} role=${s.role} size=${32} />`}
-          </div>
-          <div style=${{flex:1,minWidth:0}}>
-            <div style=${{fontSize:13.5,fontWeight:800,color:'var(--tx)'}}>${s.name}</div>
-            <div style=${{fontSize:11.5,fontWeight:600,color:'var(--tx-secondary)'}}>${s.sub}</div>
-          </div>
-          <span style=${{fontSize:11,fontWeight:800,color:'var(--tx)'}}>
-            ${isDone ? 'Done' : isCurrent ? s.emoji + ' Working…' : 'Queued'}
-          </span>
-        </div>`;
-      })}
+    
+    <div className="bold-card card-cream" style=${{marginBottom:20,padding:'18px 14px',background:'var(--surface)'}}>
+      <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',position:'relative',marginBottom:10}}>
+        
+        <div style=${{position:'absolute',top:14,left:30,right:30,height:5,background:'#1B1822',zIndex:0}}></div>
+        <div style=${{position:'absolute',top:14,left:30,width:`${Math.min(100, Math.max(0, ((p || 20) - 10) * 1.25))}%`,height:5,background:'var(--comic-purple)',zIndex:1,transition:'width .3s ease'}}></div>
 
-      <div style=${{marginTop:4}}>
-        <div style=${{height:12,borderRadius:999,border:'2px solid var(--bd)',background:'var(--base)',overflow:'hidden'}}>
-          <div style=${{height:'100%',width:`${pct}%`,background:'linear-gradient(90deg, var(--pink), var(--purple))',transition:'width .35s ease'}}></div>
-        </div>
-        <div style=${{marginTop:8,display:'flex',justifyContent:'space-between',alignItems:'center',fontSize:11.5,fontWeight:800,color:'var(--tx-secondary)'}}>
-          <span>${steps[activeIdx].name}…</span>
-          <span style=${{background:'var(--yellow)',color:'#0F0E17',border:'1.5px solid var(--bd)',borderRadius:999,padding:'2px 10px'}}>${pct}%</span>
-        </div>
+        ${steps.map((s, idx) => {
+          const isDone = (p || 0) >= ((idx + 1) * 33);
+          const isCurrent = !isDone && ((p || 0) >= (idx * 33));
+          return h`<div key=${s.stage} style=${{display:'flex',flexDirection:'column',alignItems:'center',gap:6,position:'relative',zIndex:2}}>
+            <div style=${{
+              width: 32,
+              height: 32,
+              borderRadius: '50%',
+              border: '2.5px solid #1B1822',
+              background: isDone ? 'var(--comic-green)' : isCurrent ? 'var(--comic-purple)' : '#FFFFFF',
+              color: isDone || isCurrent ? '#FFFFFF' : '#1B1822',
+              display: 'grid',
+              placeItems: 'center',
+              fontSize: 13,
+              fontWeight: 800,
+              boxShadow: '2px 2px 0px #1B1822'
+            }}>
+              ${isDone ? '✓' : idx + 1}
+            </div>
+            <span style=${{
+              fontSize: 11,
+              fontWeight: 800,
+              fontFamily:'Bricolage Grotesque, Space Grotesk, sans-serif',
+              color: isCurrent ? 'var(--ink)' : 'var(--tx-secondary)'
+            }}>
+              ${s.name}
+            </span>
+          </div>`;
+        })}
+      </div>
+
+      <div style=${{marginTop:14,paddingTop:12,borderTop:'2px solid rgba(27,24,34,0.1)',display:'flex',justifyContent:'space-between',alignItems:'center',fontSize:12,fontWeight:700,color:'var(--ink)'}}>
+        <span>Progress Status</span>
+        <span className="pill Medium" style=${{fontSize:10}}>${Math.round(p || 20)}% Complete</span>
       </div>
     </div>
 
@@ -3088,34 +2970,37 @@ function FullAnalysisPDFReport({data}){
   const healthyCount = flags.filter(f=>f.priority==='HEALTHY').length;
 
   const renderText = v => typeof v === 'string' ? v : (v?.exact_quote || v?.quote || v?.claim || v?.differentiator || v?.text || v?.observation || v?.summary || v?.pattern || v?.description || '');
+  const humanizeLabel = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
 
   return h`<div id="pdf-full-report-container" style=${{
-    width: '800px',
+    width: '690px',
+    maxWidth: '100%',
     margin: '0 auto',
-    padding: '32px 40px',
+    padding: '20px 24px',
     background: '#ffffff',
     color: '#0f172a',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-    lineHeight: 1.5,
-    boxSizing: 'border-box'
+    lineHeight: 1.45,
+    boxSizing: 'border-box',
+    overflowWrap: 'anywhere',
+    wordBreak: 'break-word'
   }}>
     
-    <div style=${{borderBottom: '2.5px solid #0f172a', paddingBottom: 16, marginBottom: 22, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end'}}>
-      <div>
-        <div style=${{fontSize: 10.5, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4}}>
+    <div style=${{borderBottom: '2.5px solid #0f172a', paddingBottom: 14, marginBottom: 18, display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', alignItems: 'flex-end'}}>
+      <div style=${{minWidth: 0, flex: '1 1 420px'}}>
+        <div style=${{fontSize: 10, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4}}>
           Clinical Relationship Intelligence System
         </div>
-        <h1 style=${{fontSize: 25, fontWeight: 900, margin: 0, color: '#0f172a', letterSpacing: '-0.025em'}}>
+        <h1 style=${{fontSize: 22, fontWeight: 900, margin: 0, color: '#0f172a', letterSpacing: '-0.025em'}}>
           Comprehensive Relationship Analysis Report
         </h1>
-        <div style=${{fontSize: 12.5, color: '#64748b', marginTop: 4}}>
-          Evaluation Lens: <strong style=${{textTransform: 'capitalize', color: '#0f172a'}}>${data.lens || 'Relationship'}</strong> &nbsp;|&nbsp; 
-          Participants: <strong style=${{color: '#0f172a'}}>${people.A}</strong> & <strong style=${{color: '#0f172a'}}>${people.B}</strong>
+        <div style=${{fontSize: 12, color: '#64748b', marginTop: 4}}>
+          Evaluation Lens: <strong style=${{textTransform: 'capitalize', color: '#0f172a'}}>${data.lens || 'Relationship'}</strong>${' | '}Participants: <strong style=${{color: '#0f172a'}}>${people.A}</strong> & <strong style=${{color: '#0f172a'}}>${people.B}</strong>
         </div>
       </div>
-      <div style=${{textAlign: 'right'}}>
-        <div style=${{fontSize: 10.5, color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em'}}>Generated On</div>
-        <div style=${{fontSize: 12.5, fontWeight: 700, color: '#0f172a'}}>${dateFormatted}</div>
+      <div style=${{textAlign: 'right', flexShrink: 0}}>
+        <div style=${{fontSize: 10, color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em'}}>Generated On</div>
+        <div style=${{fontSize: 12, fontWeight: 700, color: '#0f172a'}}>${dateFormatted}</div>
       </div>
     </div>
 
@@ -3304,11 +3189,11 @@ function FullAnalysisPDFReport({data}){
     </div>
 
     
-    <div style=${{marginBottom: 24, pageBreakInside: 'avoid'}}>
+    <div style=${{marginBottom: 20}}>
       <h2 style=${{fontSize: 14.5, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#0f172a', borderBottom: '1.5px solid #0f172a', paddingBottom: 5, marginBottom: 12}}>
         3. Behavioral Markers & Research Taxonomy (Domains A–H)
       </h2>
-      <div style=${{display: 'flex', gap: 8, marginBottom: 12}}>
+      <div style=${{display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12}}>
         <span style=${{fontSize: 10.5, fontWeight: 700, padding: '3px 8px', borderRadius: 4, background: '#fee2e2', color: '#dc2626'}}>
           ${p0p1Count} Safety / Coercion (P0/P1)
         </span>
@@ -3328,10 +3213,11 @@ function FullAnalysisPDFReport({data}){
           ${flags.map((f, idx) => {
             const sender = f.observed_person === 'A' ? people.A : f.observed_person === 'B' ? people.B : 'Both';
             const bdColor = (f.priority === 'P0' || f.priority === 'P1') ? '#dc2626' : f.priority === 'P2' ? '#7c3aed' : f.priority === 'HEALTHY' ? '#16a34a' : '#b45309';
+            const tagLbl = f.priority === 'HEALTHY' ? 'Healthy / Protective' : (f.priority || 'Marker');
             return h`<div key=${idx} style=${{border: '1px solid #e2e8f0', borderLeft: '3.5px solid ' + bdColor, borderRadius: 6, padding: '8px 12px', background: '#fafafa', pageBreakInside: 'avoid'}}>
-              <div style=${{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2}}>
+              <div style=${{display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', marginBottom: 2}}>
                 <span style=${{fontSize: 12, fontWeight: 700, color: '#0f172a'}}>
-                  [${f.priority || 'MARKER'}] ${f.flag_name || f.category_name}
+                  ${tagLbl}${f.flag_name || f.category_name ? ' · ' + humanizeLabel(f.flag_name || f.category_name) : ''}
                 </span>
                 <span style=${{fontSize: 11, fontWeight: 600, color: '#64748b'}}>
                   Observed Person: ${sender}
@@ -3350,14 +3236,14 @@ function FullAnalysisPDFReport({data}){
     </div>
 
     
-    <div style=${{marginBottom: 24, pageBreakInside: 'avoid'}}>
+    <div style=${{marginBottom: 20}}>
       <h2 style=${{fontSize: 14.5, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#0f172a', borderBottom: '1.5px solid #0f172a', paddingBottom: 5, marginBottom: 12}}>
         4. Context-Aware Verbal Behaviour Findings
       </h2>
       <div style=${{fontSize: 11.5, color: '#64748b', marginBottom: 10}}>
         Rigorous differentiation between interpersonal hostility/coercion vs benign mutual banter, hyperbole, and situational venting.
       </div>
-      <div style=${{display: 'flex', gap: 8, marginBottom: 12}}>
+      <div style=${{display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12}}>
         <span style=${{fontSize: 10.5, fontWeight: 700, padding: '3px 8px', borderRadius: 4, background: '#fee2e2', color: '#dc2626'}}>
           ${vbSummary.interpersonal_abuse_count || 0} Interpersonal Abuse
         </span>
@@ -3376,9 +3262,9 @@ function FullAnalysisPDFReport({data}){
             const isAbuse = f.is_interpersonal_abuse;
             const quoteText = f.evidence && f.evidence.length > 0 ? (f.evidence[0].exact_quote || f.evidence[0].quote || (typeof f.evidence[0] === 'string' ? f.evidence[0] : '')) : '';
             return h`<div key=${idx} style=${{border: '1px solid #e2e8f0', borderLeft: '3.5px solid ' + (isAbuse ? '#dc2626' : '#16a34a'), borderRadius: 6, padding: '8px 12px', background: '#fafafa', pageBreakInside: 'avoid'}}>
-              <div style=${{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2}}>
+              <div style=${{display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', marginBottom: 2}}>
                 <span style=${{fontSize: 12, fontWeight: 700, color: isAbuse ? '#dc2626' : '#16a34a'}}>
-                  ${isAbuse ? 'INTERPERSONAL ABUSE' : 'BENIGN / MUTUAL'} — ${f.primary_classification || 'Evaluated Statement'}
+                  ${isAbuse ? 'INTERPERSONAL ABUSE' : 'BENIGN / MUTUAL'} — ${humanizeLabel(f.primary_classification || 'Evaluated Statement')}
                 </span>
                 <span style=${{fontSize: 11, fontWeight: 600, color: '#64748b'}}>
                   Speaker: ${sender}
@@ -3397,7 +3283,7 @@ function FullAnalysisPDFReport({data}){
     </div>
 
     
-    <div style=${{marginBottom: 16, pageBreakInside: 'avoid'}}>
+    <div style=${{marginBottom: 16}}>
       <h2 style=${{fontSize: 14.5, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#0f172a', borderBottom: '1.5px solid #0f172a', paddingBottom: 5, marginBottom: 12}}>
         5. Evidence-Grounded Action Protocol & Timeline
       </h2>
@@ -3753,29 +3639,32 @@ function FlagsScreen({data,navTo}){
   if(!data)return h`<div className="bold-card" style=${{textAlign:'center',padding:'36px 18px'}}><div style=${{fontSize:15,fontWeight:800}}>No Active Analysis Loaded</div><button className="btn btn-coral" style=${{marginTop:14}} onClick=${()=>navTo('home')}>Return Home</button></div>`;
   const a=data.analysis||{};
   const flags=a.behavioral_flags||[];
+  const people=data.people||{A:'Person A',B:'Person B'};
+  const vbFindings=a.verbal_behaviour_findings||[];
+  const humanizeLabel=s=>String(s||'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()).trim();
 
   const healthyFlags = flags.filter(f => f.priority === 'HEALTHY' || (f.flag_name && f.flag_name.toLowerCase().includes('healthy')) || (f.category_name && f.category_name.toLowerCase().includes('support')));
-  const watchFlags = flags.filter(f => f.priority === 'P2' || f.priority === 'P3' || (f.flag_name && f.flag_name.toLowerCase().includes('overthink')) || (f.category_name && f.category_name.toLowerCase().includes('friction')));
+  const watchFlags = flags.filter(f => f.priority === 'P2' || f.priority === 'P3' || f.priority === 'P4' || (f.flag_name && f.flag_name.toLowerCase().includes('overthink')) || (f.category_name && f.category_name.toLowerCase().includes('friction')));
   const redFlags = flags.filter(f => f.priority === 'P0' || f.priority === 'P1' || f.priority === 'HIGH' || f.priority === 'CRITICAL');
 
   const sections = [
     {
       heading: 'Green flags',
       badge: 'GREEN FLAG',
-      sub: 'A good sign',
+      sub: 'Healthy & protective patterns',
       badgeBg: '#10B981',
       badgeTx: '#FFFFFF',
       mascot: 'happy',
-      items: healthyFlags.length ? healthyFlags.slice(0, 2) : [{ flag_name: 'Healthy Pattern', summary: 'Consistent positive reinforcement and honest communication.', evidence: 'Regular supportive check-ins observed.' }]
+      items: healthyFlags
     },
     {
       heading: 'Watch out',
       badge: 'BEIGE / WATCH',
-      sub: 'Worth noticing',
+      sub: 'Friction & patterns worth noticing',
       badgeBg: '#FFE14D',
       badgeTx: '#0F0E17',
       mascot: 'worried',
-      items: watchFlags.length ? watchFlags.slice(0, 2) : [{ flag_name: 'Pacing Sensitivity', summary: 'Asymmetric reply latency or hesitant tone during busy periods.', evidence: 'Delayed replies trigger follow-up messages.' }]
+      items: watchFlags
     },
     {
       heading: 'Red flags',
@@ -3784,7 +3673,7 @@ function FlagsScreen({data,navTo}){
       badgeBg: '#FF4D6D',
       badgeTx: '#FFFFFF',
       mascot: 'thinking',
-      items: redFlags.length ? redFlags.slice(0, 2) : [{ flag_name: 'Boundary & Clarity', summary: 'Expectations hinted indirectly instead of stated clearly.', evidence: 'Recurring friction loops without clear closure.' }]
+      items: redFlags
     }
   ];
 
@@ -3794,15 +3683,17 @@ function FlagsScreen({data,navTo}){
         <div style=${{fontSize:16,fontWeight:800,color:'var(--tx)'}}>${sec.heading} · ${sec.items.length}</div>
       </div>
 
-      ${sec.items.map((item, idx) => {
-        const title = item.flag_name || item.category_name || sec.heading;
+      ${sec.items.length === 0 ? h`<div className="bold-card" style=${{padding:'12px 15px',fontSize:12.5,fontWeight:600,color:'var(--tx-secondary)'}}>
+        None observed in this conversation.
+      </div>` : sec.items.map((item, idx) => {
+        const title = humanizeLabel(item.flag_name || item.category_name || sec.heading);
         const body = item.summary || item.specific_manifestation || item.description || item.observation || item.explanation || 'Behavioral pattern detected from chat logs.';
         const evRaw = Array.isArray(item.evidence) ? item.evidence[0] : item.evidence;
         const eqRaw = Array.isArray(item.evidence_quotes) ? item.evidence_quotes[0] : item.evidence_quotes;
         const pickText = (v) => {
           if (!v) return '';
           if (typeof v === 'string') return v;
-          if (typeof v === 'object') return v.quote || v.text || v.message || v.content || v.snippet || '';
+          if (typeof v === 'object') return v.exact_quote || v.quote || v.text || v.message || v.content || v.snippet || '';
           return '';
         };
         const rawText = pickText(eqRaw) || pickText(evRaw) || pickText(item.quote) || pickText(item.example) || '';
@@ -3845,6 +3736,28 @@ function FlagsScreen({data,navTo}){
       })}
     </div>`)}
 
+    ${vbFindings.length > 0 && h`<div style=${{display:'grid',gap:10,marginTop:8}}>
+      <div style=${{fontSize:16,fontWeight:800,color:'var(--tx)',padding:'0 2px'}}>Context-Aware Tone &amp; Intent Findings · ${vbFindings.length}</div>
+      ${vbFindings.map((f, idx) => {
+        const sender = f.participant_id === 'A' ? people.A : f.participant_id === 'B' ? people.B : 'Participant';
+        const isAbuse = f.is_interpersonal_abuse;
+        const quoteText = f.evidence && f.evidence.length > 0 ? (f.evidence[0].exact_quote || f.evidence[0].quote || (typeof f.evidence[0] === 'string' ? f.evidence[0] : '')) : '';
+        return h`<div key=${idx} className="bold-card" style=${{padding:'14px'}}>
+          <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}}>
+            <span className="pill" style=${{background: isAbuse ? '#FF4D6D' : '#10B981', color:'#FFFFFF'}}>
+              ${isAbuse ? 'HOSTILE / ABUSIVE' : 'BENIGN / PROTECTIVE'} · ${humanizeLabel(f.primary_classification || 'Evaluated Statement')}
+            </span>
+            <span style=${{fontSize:11,fontWeight:700,color:'var(--tx-secondary)'}}>${sender}</span>
+          </div>
+          <div style=${{fontSize:12.5,fontWeight:600,color:'var(--tx-secondary)',lineHeight:1.4,marginBottom: quoteText ? 8 : 0}}>
+            ${f.reasoning || f.summary}
+          </div>
+          ${quoteText && h`<div style=${{border:'2px solid var(--bd-subtle)',borderRadius:10,padding:'8px 10px',background:'var(--surface-elevated)',fontSize:11.5,fontWeight:700,color:'var(--tx)'}}>
+            “${quoteText}”
+          </div>`}
+        </div>`;
+      })}
+    </div>`}
 
   </div>`;
 }
@@ -4004,7 +3917,7 @@ function Plan({data,chk,tog,save}){
     <div style=${{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginTop:4}}>
       <button className="btn btn-mint" style=${{padding:'12px 14px',fontSize:13.5}} onClick=${() => {
         if (navigator.share) {
-          navigator.share({ title: 'UnTangle Action Plan', text: actionSteps.join('\n') }).catch(()=>{});
+          navigator.share({ title: 'TANGLE Action Plan', text: actionSteps.join('\n') }).catch(()=>{});
         }
       }}>
         <${Icon} name="share" size=16/>
@@ -4052,30 +3965,10 @@ function AIAdvisorScreen({currentAnalysis,rawText,navTo,setToast,onSelectAnalysi
   });
 
   useEffect(()=>{
-    let active=true;
-    let localMsgs=[];
     try{
       const saved = store.get(threadStorageKey);
-      localMsgs = saved && saved !== 'null' ? JSON.parse(saved) : [];
-      setMessages(localMsgs);
+      setMessages(saved && saved !== 'null' ? JSON.parse(saved) : []);
     }catch(e){ setMessages([]); }
-
-    fetch('/api/advisor/messages?conversationId='+encodeURIComponent(threadStorageKey))
-      .then(r=>r.json())
-      .then(res=>{
-        if(!active || !res?.success || !Array.isArray(res.messages) || res.messages.length===0) return;
-        const mapped = res.messages.map(m=>({
-          role: m.sender==='user' ? 'user' : 'advisor',
-          time: m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }) : '',
-          text: m.content,
-          data: m.metadata?.response || undefined
-        }));
-        if(mapped.length >= localMsgs.length){
-          setMessages(mapped);
-          try{ store.set(threadStorageKey, JSON.stringify(mapped)); }catch(e){}
-        }
-      }).catch(()=>{});
-    return ()=>{ active=false; };
   },[threadStorageKey]);
 
   const [inputMsg, setInputMsg] = useState('');
@@ -4117,9 +4010,7 @@ function AIAdvisorScreen({currentAnalysis,rawText,navTo,setToast,onSelectAnalysi
           analysis: activeRelationship,
           chatText: rawText || '',
           conversationHistory: updatedMessages.slice(-10),
-          userStatedGoal: '',
-          conversationId: threadStorageKey,
-          userId: store.get('rel_user_id') || null
+          userStatedGoal: ''
         })
       });
 
@@ -4484,47 +4375,36 @@ function App(){
       let buffer = '';
       let finalData = null;
 
-      const processBlock = (block) => {
-        const dataLines = block
-          .split(/\r?\n/)
-          .filter(l => l.startsWith('data:'))
-          .map(l => l.slice(5).trim());
-        if (!dataLines.length) return;
-        const rawJson = dataLines.join('\n');
-        let msg = null;
-        try {
-          msg = JSON.parse(rawJson);
-        } catch(e) {
-          console.warn('Error parsing SSE JSON:', e);
-          return;
-        }
-        if (msg.type === 'progress') {
-          if (typeof msg.progress === 'number') setP(Math.round(msg.progress * 100));
-          if (msg.message) setStageMsg(msg.message);
-        } else if (msg.type === 'result') {
-          finalData = msg.data;
-        } else if (msg.type === 'error') {
-          throw new Error(msg.error || 'Pipeline error encountered');
-        }
-      };
-
       while (true) {
         const { value, done } = await reader.read();
-        if (done) {
-          if (buffer.trim()) {
-            for (const block of buffer.split(/\r?\n\r?\n/)) processBlock(block);
-          }
-          break;
-        }
+        if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split(/\r?\n\r?\n/);
+        const lines = buffer.split('\n\n');
         buffer = lines.pop() || '';
-        for (const block of lines) processBlock(block);
+
+        for (const block of lines) {
+          const match = block.match(/^data:\s*(.+)$/m);
+          if (match) {
+            try {
+              const msg = JSON.parse(match[1]);
+              if (msg.type === 'progress') {
+                if (typeof msg.progress === 'number') setP(Math.round(msg.progress * 100));
+                if (msg.message) setStageMsg(msg.message);
+              } else if (msg.type === 'result') {
+                finalData = msg.data;
+              } else if (msg.type === 'error') {
+                throw new Error(msg.error || 'Pipeline error encountered');
+              }
+            } catch(e) {
+              console.warn('Error parsing SSE block:', e);
+            }
+          }
+        }
       }
 
       clearInterval(timer);
       const j = finalData;
-      if (!j) throw new Error('Analysis stream ended before receiving results (the chat may be too large or the server timed out). Please try again.');
+      if (!j) throw new Error('Analysis completed but no payload received.');
 
       // Process events in chronological order with mascot reaction cadence before navigating
       if (Array.isArray(j.events) && j.events.length > 0) {
@@ -4602,7 +4482,7 @@ function App(){
   };
 
   const T={
-    home:'UnTangle',
+    home:'TANGLE',
     upload:'Import Chat',
     context:'Pick Participants',
     review:'Review Chat',
@@ -4768,7 +4648,6 @@ function App(){
                   flip=${flip}
                   onSignOut=${handleSignOut}
                   onViewAnalysis=${analysisPayload=>{setData(analysisPayload);go('results')}}
-                  onOpenAdvisor=${analysisPayload=>{setData(analysisPayload);navTo('advisor')}}
                   currentAnalysis=${data}
                   exportPDF=${exportPDF}
                   navTo=${navTo}
@@ -4833,40 +4712,4 @@ function App(){
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(h`<${App}/>`);
-</script>
-<style>
-  #tangle-presentation-btn {
-    position: fixed;
-    left: calc(50% + 236px);
-    bottom: 24px;
-    z-index: 9999;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    background: #FFE14D;
-    color: #0F0E17;
-    border: 2.5px solid #0F0E17;
-    box-shadow: 4px 4px 0px #0F0E17;
-    border-radius: 999px;
-    padding: 10px 18px;
-    font-family: 'Plus Jakarta Sans', 'Space Grotesk', sans-serif;
-    font-size: 13.5px;
-    font-weight: 800;
-    text-decoration: none;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-  }
-  #tangle-presentation-btn:hover {
-    transform: translate(-1.5px, -1.5px);
-    box-shadow: 5.5px 5.5px 0px #0F0E17;
-  }
-  @media (max-width: 960px) {
-    #tangle-presentation-btn { left: auto; right: 20px; }
-  }
-  @media (max-width: 720px) {
-    #tangle-presentation-btn { display: none; }
-  }
-</style>
-<a id="tangle-presentation-btn" href="/presentation.html" target="_blank" rel="noopener noreferrer" title="Open UnTangle Business Presentation in a new tab">
-  📊 Presentation ↗
-</a>
-</body></html>
+</script></body></html>
