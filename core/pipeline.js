@@ -5,7 +5,7 @@ const { getLens, lenses } = require('../lenses');
 const { formatFlagsForPrompt, auditBehavioralFlags, FLAGS } = require('./flags');
 const { generateConversationSummary } = require('./conversationUnderstanding');
 const { analyzeVerbalBehavior } = require('./verbalBehavior');
-const { buildForensics } = require('./forensics');
+const { buildForensics, DRAMA_NON_APOLOGY_RE, RED_RE } = require('./forensics');
 
 const CHUNK_SIZE = 365;     // messages per tagging call (2 chunks for 700 msgs)
 const CHUNK_OVERLAP = 15;   // context carried between chunks
@@ -279,7 +279,8 @@ function synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, f
 REQUIREMENTS FOR BEHAVIORAL FLAGS, REALITY CHECK & ACTION PLAN:
 1. Calibrate behavioral_flags across ALL THREE tiers whenever evidenced in the chat: aim for 2-3 Red Flags [P0/P1/P2] (threats, intimidation, emotional blackmail, belittling, guilt-tripping, DARVO, break-up/blocking ultimatums), 2-3 Watch Out [P3/P4] (asymmetric effort, hot-and-cold pacing, defensiveness, avoidance, dismissive replies), and 2-3 Green Flags [HEALTHY] (genuine warmth, affection, apologies, repair, support). Copy every quote CHARACTER-FOR-CHARACTER from the chat so it passes verification.
 2. REALISTIC ACTION PLAN (NO CLICHÉS): Do NOT write generic therapist advice like "practice reassurance", "self-soothe", "use I-statements", or "communicate openly". Every step in action_plan (for A, B, during_arguments, daily_habits) must name the exact real-world habit from THIS chat (e.g. stopping "goodbye / remove my number" ultimatums, stopping "hahaha / busy" brush-offs during conflict) and give a concrete, realistic move.
-3. REALITY CHECK FIELDS: Fill "reality_check" with: (a) power_read (who is chasing vs withholding leverage), (b) conflict_loop (the 3-step trap they repeat), (c) trajectory_verdict (where 2023->2026 trend is heading), (d) scripts (2-3 ready-to-send boundary/de-escalation texts matching their real English/Roman Urdu tone), and (e) reality_test_14d (observable proof of real change vs sign to walk away).`,
+3. REALITY CHECK FIELDS: Fill "reality_check" with: (a) power_read (who is chasing vs withholding leverage), (b) conflict_loop (the 3-step trap they repeat), (c) trajectory_verdict (where 2023->2026 trend is heading), (d) scripts (2-3 ready-to-send boundary/de-escalation texts matching their real English/Roman Urdu tone), and (e) reality_test_14d (observable proof of real change vs sign to walk away).
+4. PERFORMATIVE / MARTYR NON-APOLOGY RULE (English & Roman Urdu): NEVER classify conditional, sweeping, or dramatic farewell apologies (e.g. "if I ever hurt you, heartfelt apologies", "agr mre vja sy hurt howa houn to dil sy mazrat", "maaf kar dena", "ab nahi disturb karungi") as a Green Flag (HEALTHY) or Repair Attempt. Check the surrounding messages: if it lacks specific accountability or appears near goodbye/victimhood/hurt drama, flag it as Guilt Induction / Dramatic Farewell (B2, P2 Red Flag), NOT a Green Flag.`,
     `\nTONE & INTENT RULE: Evaluate speaker tone and the underlying reason behind every flagged behavior. Never classify protective scolding, tough-love accountability, or firm concern for the other person's wellbeing (health, safety, studies, career) as rudeness, contempt, or disrespect.`,
     `\nMETRICS (ground truth, computed by code - identical across lenses):\n${metrics.facts.map(f => '- ' + f).join('\n')}`,
     `\nTAG_SUMMARY (coded behaviours; evidence quotes are verified to exist):\n${JSON.stringify(tagSummary)}`,
@@ -534,6 +535,38 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
     }
     return [...flagsArr, ...greenExtras];
   };
+  // Reclassify fake/dramatic martyr apologies (e.g. "agr hurt howa houn to dil sy mazrat") out of HEALTHY Green Flags
+  const reclassifyFakeGreenApologies = (flagsArr = []) => {
+    const idxById = new Map(messages.map((m, idx) => [m.id, idx]));
+    return flagsArr.map(f => {
+      if (f.priority !== 'HEALTHY' && f.severity !== 'positive') return f;
+      const evList = f.evidence || [];
+      const hasDramaApology = evList.some(ev => {
+        const qt = ev.quote || '';
+        if (DRAMA_NON_APOLOGY_RE.test(qt) || RED_RE.test(qt)) return true;
+        const idx = idxById.get(ev.msg_id);
+        if (idx != null) {
+          for (let k = Math.max(0, idx - 5); k <= Math.min(messages.length - 1, idx + 5); k++) {
+            const nt = messages[k].text || '';
+            if (DRAMA_NON_APOLOGY_RE.test(nt) || RED_RE.test(nt)) return true;
+          }
+        }
+        return false;
+      });
+      if (!hasDramaApology) return f;
+      return {
+        ...f,
+        flag_id: 'B2',
+        behaviour_name: 'Dramatic Non-Apology & Guilt-Bait',
+        domain: 'emotional_pressure',
+        priority: 'P2',
+        severity: 'high',
+        observation: 'Uses sweeping, conditional apology phrasing ("if I ever hurt you, heartfelt apologies") during conflict/farewell drama rather than owning a specific mistake.',
+        interpretation: 'Functions as a martyr-style exit or guilt-inducing tactic rather than genuine repair.',
+      };
+    });
+  };
+  analysis.behavioral_flags = reclassifyFakeGreenApologies(analysis.behavioral_flags);
   analysis.behavioral_flags = ensureWatchFlags(analysis.behavioral_flags);
   analysis.behavioral_flags = ensureGreenFlags(analysis.behavioral_flags);
 

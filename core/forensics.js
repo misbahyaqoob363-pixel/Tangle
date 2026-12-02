@@ -2,6 +2,7 @@
 // Runs deterministically over 100% of parsed messages at zero API cost.
 
 const RED_RE = /\b(suicide|mar jao|goliyaan|zahar|khudkushi|mar jaun|khud ko|kill|regret|block|remove kr|good bye|goodbye|respect nahi|koi respect|stupid|pagal|jahil|badtameez|bakwas|ghatiya|zaleel|shame|blame|fault|threat|control|password|location|worthless|khatam|chhor|afsos|trust tora|hurt keya|behave keya)\b/i;
+const DRAMA_NON_APOLOGY_RE = /(?:agr|agar|if)\b.{0,45}\b(?:hurt|mazrat|maaf|sorry|galti)|(?:dil sy mazrat|dil se mazrat|maaf kr dena|maaf kar dena|khush raho|kbe disturb|kabhi tang|ab nahi bol|ab nii disturb)/i;
 const YELLOW_RE = /\b(busy|avoid|ignore|late|seen|reply|time nahi|wait|confused|mixed|mood|upset|hurt|naraz|gussa|whatever|fine|kya hua|baat nahi|door|hahaha|theek ha|ok|hmm+)\b/i;
 const GREEN_RE = /\b(sorry|maaf|apologize|thank|shukriya|love|care|miss|proud|take care|khayal|samajh|respect|appreciate|support|trust|dua|happy birthday|eid mubarak|alkhamdulilaaah|alhamdulillah)\b/i;
 
@@ -177,9 +178,15 @@ function buildForensics({ messages = [], people = { A: 'Person A', B: 'Person B'
     const t = m.text || '';
     return YELLOW_RE.test(t) && !RED_RE.test(t) && t.trim().length >= 14;
   });
-  const greenQuotes = messages.filter(m => {
+  const greenQuotes = messages.filter((m, idx) => {
     const t = m.text || '';
-    return GREEN_RE.test(t) && !RED_RE.test(t) && t.trim().length >= 12;
+    if (!GREEN_RE.test(t) || RED_RE.test(t) || DRAMA_NON_APOLOGY_RE.test(t) || t.trim().length < 12) return false;
+    // Context check: exclude if ±5 neighboring messages contain drama, farewells, or threats
+    for (let k = Math.max(0, idx - 5); k <= Math.min(messages.length - 1, idx + 5); k++) {
+      const nt = messages[k].text || '';
+      if (RED_RE.test(nt) || DRAMA_NON_APOLOGY_RE.test(nt)) return false;
+    }
+    return true;
   });
 
   if (Math.abs(initA - initB) >= 10 || dblA >= 15 || dblB >= 15 || yellowQuotes.length >= 3) {
@@ -248,4 +255,4 @@ function buildForensics({ messages = [], people = { A: 'Person A', B: 'Person B'
   };
 }
 
-module.exports = { buildForensics };
+module.exports = { buildForensics, DRAMA_NON_APOLOGY_RE, RED_RE };
