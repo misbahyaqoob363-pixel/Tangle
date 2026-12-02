@@ -6,10 +6,10 @@ const { formatFlagsForPrompt, auditBehavioralFlags, FLAGS } = require('./flags')
 const { generateConversationSummary } = require('./conversationUnderstanding');
 const { analyzeVerbalBehavior } = require('./verbalBehavior');
 
-const CHUNK_SIZE = 450;     // messages per tagging call
+const CHUNK_SIZE = 365;     // messages per tagging call (2 chunks for 700 msgs)
 const CHUNK_OVERLAP = 15;   // context carried between chunks
-const CONCURRENCY = 6;
-const MAX_TAGGER_MESSAGES = 900; // cap tagger sample for huge exports while keeping 100% metrics
+const CONCURRENCY = 2;      // stay within Free Tier 15 RPM burst limit
+const MAX_TAGGER_MESSAGES = 700; // cap tagger sample to stay under 250K TPM while keeping 100% metrics
 const MAX_EVIDENCE_PER_TAG = 6;
 
 const norm = s => (s || '')
@@ -21,9 +21,9 @@ const norm = s => (s || '')
 
 function selectTaggerMessages(messages, maxMsgs = MAX_TAGGER_MESSAGES) {
   if (messages.length <= maxMsgs) return messages;
-  const head = messages.slice(0, 150);
-  const tail = messages.slice(-350);
-  const middlePool = messages.slice(150, messages.length - 350);
+  const head = messages.slice(0, 120);
+  const tail = messages.slice(-280);
+  const middlePool = messages.slice(120, messages.length - 280);
   const midTarget = maxMsgs - head.length - tail.length;
   const step = Math.max(1, Math.floor(middlePool.length / midTarget));
   const mid = [];
