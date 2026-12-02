@@ -636,6 +636,22 @@ function auditBehavioralFlags(flags, byId, dropped = []) {
   if (!Array.isArray(flags)) return [];
 
   const norm = s => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const stripPunct = s => (s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const matchesQuote = (msgText, quoteText) => {
+    const m1 = norm(msgText);
+    const q1 = norm(quoteText);
+    if (!q1) return false;
+    if (m1.includes(q1)) return true;
+    const m2 = stripPunct(msgText);
+    const q2 = stripPunct(quoteText);
+    if (q2.length >= 4 && m2.includes(q2)) return true;
+    const qWords = q2.split(' ').filter(w => w.length >= 3);
+    if (qWords.length >= 3) {
+      const hits = qWords.filter(w => m2.includes(w)).length;
+      if (hits / qWords.length >= 0.7) return true;
+    }
+    return false;
+  };
   const validFlags = [];
 
   for (let i = 0; i < flags.length; i++) {
@@ -677,9 +693,7 @@ function auditBehavioralFlags(flags, byId, dropped = []) {
       const m = byId.get(ev.msg_id);
       if (!m) continue;
 
-      const msgNorm = norm(m.text);
-      const quoteNorm = norm(ev.quote);
-      if (quoteNorm.length > 0 && msgNorm.includes(quoteNorm)) {
+      if (matchesQuote(m.text, ev.quote)) {
         verifiedEv.push({
           msg_id: ev.msg_id,
           quote: ev.quote,

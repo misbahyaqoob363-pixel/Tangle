@@ -5,6 +5,7 @@ const { getLens, lenses } = require('../lenses');
 const { formatFlagsForPrompt, auditBehavioralFlags, FLAGS } = require('./flags');
 const { generateConversationSummary } = require('./conversationUnderstanding');
 const { analyzeVerbalBehavior } = require('./verbalBehavior');
+const { buildForensics } = require('./forensics');
 
 const CHUNK_SIZE = 365;     // messages per tagging call (2 chunks for 700 msgs)
 const CHUNK_OVERLAP = 15;   // context carried between chunks
@@ -255,12 +256,13 @@ If score < 50, specify the better-fitting lens and a brief explanation why.`;
 }
 
 // ---------- Pass 3: lens-specific synthesis ----------
-function synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, feedback, sampleMessages, floorFindings }) {
+function synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, feedback, sampleMessages, floorFindings, forensics }) {
   const normsInfo = lens.norms ? `\nLENS NORMS & CADENCE:\nExpected Cadence: ${lens.norms.expectedCadence}\nAcceptable Delay: ${lens.norms.acceptableReplyDelay}\nRelational Expectation: ${lens.norms.relationalExpectation}` : '';
   const toleratesInfo = lens.tolerates?.length ? `\nTOLERATES (Behaviours NOT penalised under this lens):\n${lens.tolerates.map(t => '- ' + t).join('\n')}` : '';
   const penalisesInfo = lens.penalises?.length ? `\nPENALISES (Behaviours that ARE severe problems under this lens):\n${lens.penalises.map(p => '- ' + p).join('\n')}` : '';
   const sectionsInfo = lens.sections?.length ? `\nLENS FOCUS SECTIONS: ${lens.sections.join(', ')}` : '';
   const floorInfo = floorFindings.length ? `\nUNIVERSAL FLOOR FINDINGS (Must be integrated into the findings):\n${JSON.stringify(floorFindings)}` : '';
+  const forensicInfo = forensics ? `\nFULL-CHAT FORENSIC TIMELINE & CONFLICT LOOPS (100% of messages):\nChapters: ${JSON.stringify(forensics.chapters)}\nPower & Trajectory: ${JSON.stringify(forensics.power_dynamic)}\nTop Conflict Bursts: ${JSON.stringify(forensics.conflict_loops)}` : '';
 
   return [
     `RELATIONSHIP LENS: ${lens.label}`,
@@ -271,11 +273,13 @@ function synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, f
     penalisesInfo,
     sectionsInfo,
     floorInfo,
+    forensicInfo,
     `\n${lens.rubric}`,
     `\nCRITICAL & DIRECT ANALYTICAL VOICE: Be razor-sharp, realistic, and unapologetically direct. Detect every single behavior through conversation patterns, language/tone shifts (including Roman Urdu & English nuances), and pacing. Call out emotional blackmail, self-harm or suicide leverage, threats, belittling, contempt, guilt-tripping, ultimatums, mixed signals, and double standards plainly—never soften them into vague therapist-speak or bury everything in one color.
-REQUIREMENTS FOR BEHAVIORAL FLAGS & ACTION PLAN:
-1. Calibrate behavioral_flags across ALL THREE tiers whenever evidenced in the chat: aim for 2-3 Red Flags [P0/P1/P2] (threats, intimidation, emotional blackmail, belittling, guilt-tripping, DARVO, break-up/blocking ultimatums), 2-3 Watch Out [P3/P4] (hot-and-cold pacing, defensiveness, avoidance, dismissive replies), and 2-3 Green Flags [HEALTHY] (genuine warmth, affection, apologies, repair, support). Copy every quote CHARACTER-FOR-CHARACTER from the chat so it passes verification.
-2. REALISTIC ACTION PLAN (NO CLICHÉS): Do NOT write generic therapist advice like "practice reassurance", "self-soothe", "use I-statements", or "communicate openly". Every step in action_plan (for A, B, during_arguments, daily_habits) must name the exact real-world habit from THIS chat (e.g. stopping "goodbye / remove my number" ultimatums, stopping "hahaha / busy" brush-offs during conflict) and give a concrete, realistic move.`,
+REQUIREMENTS FOR BEHAVIORAL FLAGS, REALITY CHECK & ACTION PLAN:
+1. Calibrate behavioral_flags across ALL THREE tiers whenever evidenced in the chat: aim for 2-3 Red Flags [P0/P1/P2] (threats, intimidation, emotional blackmail, belittling, guilt-tripping, DARVO, break-up/blocking ultimatums), 2-3 Watch Out [P3/P4] (asymmetric effort, hot-and-cold pacing, defensiveness, avoidance, dismissive replies), and 2-3 Green Flags [HEALTHY] (genuine warmth, affection, apologies, repair, support). Copy every quote CHARACTER-FOR-CHARACTER from the chat so it passes verification.
+2. REALISTIC ACTION PLAN (NO CLICHÉS): Do NOT write generic therapist advice like "practice reassurance", "self-soothe", "use I-statements", or "communicate openly". Every step in action_plan (for A, B, during_arguments, daily_habits) must name the exact real-world habit from THIS chat (e.g. stopping "goodbye / remove my number" ultimatums, stopping "hahaha / busy" brush-offs during conflict) and give a concrete, realistic move.
+3. REALITY CHECK FIELDS: Fill "reality_check" with: (a) power_read (who is chasing vs withholding leverage), (b) conflict_loop (the 3-step trap they repeat), (c) trajectory_verdict (where 2023->2026 trend is heading), (d) scripts (2-3 ready-to-send boundary/de-escalation texts matching their real English/Roman Urdu tone), and (e) reality_test_14d (observable proof of real change vs sign to walk away).`,
     `\nTONE & INTENT RULE: Evaluate speaker tone and the underlying reason behind every flagged behavior. Never classify protective scolding, tough-love accountability, or firm concern for the other person's wellbeing (health, safety, studies, career) as rudeness, contempt, or disrespect.`,
     `\nMETRICS (ground truth, computed by code - identical across lenses):\n${metrics.facts.map(f => '- ' + f).join('\n')}`,
     `\nTAG_SUMMARY (coded behaviours; evidence quotes are verified to exist):\n${JSON.stringify(tagSummary)}`,
@@ -371,6 +375,7 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
 
   notify('metrics', 0.25, 'Measuring reply gaps & conversation balance');
   const metrics = computeMetrics(messages);
+  const forensics = buildForensics({ messages, people, metrics });
 
   notify('lenses', 0.45, 'Spotting behavioral patterns & relational dynamics');
   const taggerMessages = selectTaggerMessages(messages);
@@ -390,11 +395,29 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   const floorFindings = evaluateFloor(messages, tags, byId);
 
   notify('say_do', 0.65, 'Checking say versus do divergence');
+  const baseSchema = lens.synthesisSchema || { type: 'object', properties: {} };
+  const enhancedSchema = {
+    ...baseSchema,
+    properties: {
+      ...(baseSchema.properties || {}),
+      reality_check: {
+        type: 'object',
+        properties: {
+          power_read: { type: 'string' },
+          conflict_loop: { type: 'string' },
+          trajectory_verdict: { type: 'string' },
+          scripts: { type: 'array', items: { type: 'string' } },
+          reality_test_14d: { type: 'string' },
+        },
+        required: ['power_read', 'conflict_loop', 'trajectory_verdict', 'scripts', 'reality_test_14d'],
+      },
+    },
+  };
   const run = feedback => generateJSON({
     model: MODELS.synth,
     system: lens.synthesisPrompt,
-    prompt: synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, feedback, sampleMessages, floorFindings }),
-    schema: lens.synthesisSchema,
+    prompt: synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, feedback, sampleMessages, floorFindings, forensics }),
+    schema: enhancedSchema,
     temperature: 0.3,
   });
 
@@ -455,7 +478,14 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   };
   analysis.behavioral_flags = mergeVerbalRedFlags(analysis.behavioral_flags);
 
-  // Guarantee Green Flags (HEALTHY) surface when warm/protective evidence exists in verbalBehavior or validated tags
+  // Guarantee Watch Out (P3/P4) flags surface when asymmetric effort or friction exists in forensics
+  const ensureWatchFlags = (flagsArr = []) => {
+    const hasWatch = flagsArr.some(f => f.priority === 'P3' || f.priority === 'P4');
+    if (hasWatch || !forensics.watch_candidates?.length) return flagsArr;
+    return [...flagsArr, ...forensics.watch_candidates];
+  };
+
+  // Guarantee Green Flags (HEALTHY) surface when warm/protective evidence exists
   const ensureGreenFlags = (flagsArr = []) => {
     if (flagsArr.some(f => f.priority === 'HEALTHY' || f.severity === 'positive')) return flagsArr;
     const greenExtras = [];
@@ -476,6 +506,8 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
         evidence: warmTags.slice(0, 2).map(t => ({ msg_id: t.msg_id, quote: t.quote })),
         alternative_explanation: 'Positive baseline moments during calmer periods.',
       });
+    } else if (forensics.green_candidates?.length > 0) {
+      greenExtras.push(...forensics.green_candidates);
     } else {
       const warmVf = (verbalBehavior.findings || []).find(vf => vf.primary_classification === 'mutual_playful_banter' && Array.isArray(vf.evidence) && vf.evidence.length > 0);
       if (warmVf) {
@@ -502,7 +534,23 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
     }
     return [...flagsArr, ...greenExtras];
   };
+  analysis.behavioral_flags = ensureWatchFlags(analysis.behavioral_flags);
   analysis.behavioral_flags = ensureGreenFlags(analysis.behavioral_flags);
+
+  if (!analysis.reality_check) {
+    analysis.reality_check = {
+      power_read: forensics.power_dynamic.loop_summary,
+      conflict_loop: forensics.power_dynamic.loop_summary,
+      trajectory_verdict: forensics.power_dynamic.trajectory,
+      scripts: [],
+      reality_test_14d: 'Watch whether conflict ends with clear repair instead of silence or ultimatums over the next 14 days.',
+    };
+  }
+  analysis.forensics = {
+    chapters: forensics.chapters,
+    conflict_loops: forensics.conflict_loops,
+    power_dynamic: forensics.power_dynamic,
+  };
 
   let dropped = [];
   pruneUnsupported(analysis, byId, dropped);

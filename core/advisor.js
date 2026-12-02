@@ -290,6 +290,8 @@ function searchChatTranscript(chatText, analysisMessages, question, people) {
       hotColdIndex: metrics.hot_cold_index ?? null,
       overfunctioningDriver: metrics.overfunctioning_driver || null,
       blueprint: a.psychological_pattern_blueprint || null,
+      realityCheck: a.reality_check || null,
+      forensics: a.forensics || null,
       summary: a.summary || convSum.overview || '',
       recurringUnhealthy: convSum.recurring_unhealthy_patterns || [],
       positivePatterns: convSum.positive_supportive_patterns || [],
@@ -640,6 +642,8 @@ Metrics - ${r.people.B}: Initiation ${r.metrics.B.initiation_share}%, Volume ${r
 Recurring Unhealthy Patterns: ${JSON.stringify(r.recurringUnhealthy.slice(0, 3))}
 Positive Supportive Patterns: ${JSON.stringify(r.positivePatterns.slice(0, 2))}
 Relevant Behavioral Flags: ${JSON.stringify(r.relevantFlags)}
+Reality Check (Power, Conflict Loop, Trajectory): ${JSON.stringify(r.realityCheck)}
+Forensic Timeline Chapters & Conflict Bursts: ${JSON.stringify(r.forensics)}
 Say-Do Gaps: ${JSON.stringify(r.sayDoGaps)}
 Verified Verbatim Quotes: ${JSON.stringify(r.quoteEvidence)}
 RELEVANT TRANSCRIPT EXCERPTS (Actual messages from this chat):

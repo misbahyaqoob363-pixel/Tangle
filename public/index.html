@@ -3444,6 +3444,26 @@ function Results({data,exportPDF,onShowDetails,navTo}){
       </div>
     </div>
 
+    ${a.reality_check && h`<div>
+      <h3 style=${{fontSize:16,fontWeight:800,margin:'2px 0 8px',color:'var(--tx)'}}>
+        Reality Check
+      </h3>
+      <div className="bold-card" style=${{display:'grid',gap:10,padding:'14px'}}>
+        ${a.reality_check.power_read && h`<div>
+          <div style=${{fontSize:11,fontWeight:800,textTransform:'uppercase',color:'var(--tx-secondary)',marginBottom:2}}>Power & Leverage</div>
+          <div style=${{fontSize:13,fontWeight:600,lineHeight:1.4,color:'var(--tx)'}}>${renderText(a.reality_check.power_read)}</div>
+        </div>`}
+        ${a.reality_check.conflict_loop && h`<div style=${{borderTop:'1.5px solid var(--bd-subtle)',paddingTop:8}}>
+          <div style=${{fontSize:11,fontWeight:800,textTransform:'uppercase',color:'var(--tx-secondary)',marginBottom:2}}>Recurring Conflict Loop</div>
+          <div style=${{fontSize:13,fontWeight:600,lineHeight:1.4,color:'var(--tx)'}}>${renderText(a.reality_check.conflict_loop)}</div>
+        </div>`}
+        ${a.reality_check.trajectory_verdict && h`<div style=${{borderTop:'1.5px solid var(--bd-subtle)',paddingTop:8}}>
+          <div style=${{fontSize:11,fontWeight:800,textTransform:'uppercase',color:'var(--tx-secondary)',marginBottom:2}}>Trajectory Verdict</div>
+          <div style=${{fontSize:13,fontWeight:600,lineHeight:1.4,color:'var(--tx)'}}>${renderText(a.reality_check.trajectory_verdict)}</div>
+        </div>`}
+      </div>
+    </div>`}
+
     <div style=${{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginTop:4,marginBottom:12}}>
       <button className="btn btn-cyan" style=${{fontSize:13,padding:'12px 12px'}} onClick=${onShowDetails}>
         <span>View Detailed Report →</span>
@@ -3856,10 +3876,13 @@ function Plan({data,chk,tog,save}){
     ...(act.during_arguments || []),
     ...(act.when_someone_is_upset || []),
     ...(act.A || []),
-    ...(act.B || [])
+    ...(act.B || []),
+    ...(act.daily_habits || [])
   ];
 
-  const actionSteps = extractedSteps.length >= 3 ? extractedSteps.slice(0, 3) : defaultSteps;
+  const actionSteps = extractedSteps.length >= 3 ? extractedSteps.slice(0, 6) : defaultSteps;
+  const scripts = (a.reality_check && Array.isArray(a.reality_check.scripts)) ? a.reality_check.scripts : [];
+  const realityTest = a.reality_check && a.reality_check.reality_test_14d;
 
   return h`<div className="scr">
     <div className="bold-card card-mint" style=${{display:'flex',alignItems:'center',gap:12,padding:'12px 14px'}}>
@@ -3923,11 +3946,22 @@ function Plan({data,chk,tog,save}){
         <${Icon} name="share" size=16/>
         <span>Share</span>
       </button>
-
       <button className="btn btn-purple" style=${{padding:'12px 14px',fontSize:13.5}} onClick=${save}>
         <span>Save Report</span>
       </button>
     </div>
+
+    ${scripts.length > 0 && h`<div style=${{display:'grid',gap:8,marginTop:6}}>
+      <div style=${{fontSize:14,fontWeight:800,color:'var(--tx)'}}>Ready-to-Send Boundary Scripts</div>
+      ${scripts.map((sc, idx) => h`<div key=${idx} className="bold-card" style=${{padding:'12px 14px',background:'var(--surface-elevated)',fontSize:13,fontWeight:600,lineHeight:1.4,color:'var(--tx)'}}>
+        “${sc}”
+      </div>`)}
+    </div>`}
+
+    ${realityTest && h`<div className="bold-card" style=${{padding:'13px 14px',marginTop:4}}>
+      <div style=${{fontSize:11,fontWeight:800,textTransform:'uppercase',color:'var(--tx-secondary)',marginBottom:4}}>14-Day Reality Test</div>
+      <div style=${{fontSize:13,fontWeight:600,lineHeight:1.45,color:'var(--tx)'}}>${realityTest}</div>
+    </div>`}
   </div>`;
 }
 function AIAdvisorScreen({currentAnalysis,rawText,navTo,setToast,onSelectAnalysis}){
