@@ -4374,6 +4374,7 @@ function App(){
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
       let finalData = null;
+      let sseError = null;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -4393,7 +4394,7 @@ function App(){
               } else if (msg.type === 'result') {
                 finalData = msg.data;
               } else if (msg.type === 'error') {
-                throw new Error(msg.error || 'Pipeline error encountered');
+                sseError = msg.error || 'Pipeline error encountered';
               }
             } catch(e) {
               console.warn('Error parsing SSE block:', e);
@@ -4403,6 +4404,7 @@ function App(){
       }
 
       clearInterval(timer);
+      if (sseError) throw new Error(sseError);
       if (buffer && buffer.trim().startsWith('data:')) {
         try {
           const tailMsg = JSON.parse(buffer.trim().slice(5).trim());
