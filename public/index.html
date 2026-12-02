@@ -4403,8 +4403,17 @@ function App(){
       }
 
       clearInterval(timer);
+      if (buffer && buffer.trim().startsWith('data:')) {
+        try {
+          const tailMsg = JSON.parse(buffer.trim().slice(5).trim());
+          if (tailMsg.type === 'result') finalData = tailMsg.data;
+          else if (tailMsg.type === 'error') throw new Error(tailMsg.error || 'Pipeline error encountered');
+        } catch(e) {
+          if (e.message && !e.message.includes('JSON')) throw e;
+        }
+      }
       const j = finalData;
-      if (!j) throw new Error('Analysis completed but no payload received.');
+      if (!j) throw new Error('Analysis timed out on server before finishing. Please try again with a shorter chat excerpt.');
 
       // Process events in chronological order with mascot reaction cadence before navigating
       if (Array.isArray(j.events) && j.events.length > 0) {

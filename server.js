@@ -192,14 +192,17 @@ const handler = async (req, res) => {
               onProgress
             });
 
-            // Save report before closing stream so result.id is returned and not frozen by serverless teardown
+            // Save report before closing stream (with 4s timeout guard so slow DB never causes Vercel 60s timeout)
             try {
-              const saveRes = await saveAnalysisReport({
-                userId: body.userId || null,
-                sessionId: body.sessionId || null,
-                lensId: selectedLens,
-                result
-              });
+              const saveRes = await Promise.race([
+                saveAnalysisReport({
+                  userId: body.userId || null,
+                  sessionId: body.sessionId || null,
+                  lensId: selectedLens,
+                  result
+                }),
+                new Promise(resolve => setTimeout(() => resolve({ success: false, timeout: true }), 4000))
+              ]);
               if (saveRes.success) {
                 result.id = saveRes.report.id;
               }

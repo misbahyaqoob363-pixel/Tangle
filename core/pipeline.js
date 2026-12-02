@@ -295,6 +295,7 @@ async function llmVerify(lens, analysis, metrics) {
 
 // ---------- Orchestrator ----------
 async function analyze({ chatText, lensId, personAName, context, onProgress }) {
+  const startedAt = Date.now();
   const notify = (stage, progress, message) => {
     if (typeof onProgress === 'function') {
       try { onProgress({ stage, progress, message }); } catch (e) {}
@@ -362,14 +363,14 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   let dropped = [];
   pruneUnsupported(analysis, byId, dropped);
 
-  // Only invoke extra LLM fairness audit when evidence was dropped or flags look strongly one-sided
+  // Only invoke extra LLM fairness audit when evidence was dropped or flags look strongly one-sided, AND we have time budget under Vercel 60s limit
   const flagPeople = new Set((analysis.behavioral_flags || []).map(f => f.observed_person));
   const looksOneSided = (analysis.behavioral_flags || []).length >= 3 && flagPeople.size === 1 && !flagPeople.has('mutual');
   let review = { one_sided: false, issues: [] };
   let revised = false;
-  if (dropped.length > 0 || looksOneSided) {
+  if ((dropped.length > 0 || looksOneSided) && (Date.now() - startedAt < 28000)) {
     review = await llmVerify(lens, analysis, metrics);
-    if (review.one_sided || review.issues.some(i => i.severity === 'high')) {
+    if ((review.one_sided || review.issues.some(i => i.severity === 'high')) && (Date.now() - startedAt < 35000)) {
       const feedback = review.issues.map(i => `(${i.severity}) ${i.problem}`).join('\n');
       analysis = await run(feedback);
       if (floorFindings.length > 0) {
