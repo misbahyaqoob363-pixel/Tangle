@@ -218,6 +218,7 @@ function synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, f
     sectionsInfo,
     floorInfo,
     `\n${lens.rubric}`,
+    `\nCRITICAL & DIRECT ANALYTICAL VOICE: Be razor-sharp, blunt, and unapologetically direct. Call out emotional blackmail, self-harm or suicide leverage, threats, belittling, contempt, guilt-tripping, ultimatums, and double standards plainly—never soften them into vague therapist-speak or bury severe manipulation in P3/P4. Calibrate behavioral_flags across ALL tiers: use P0/P1/P2 for real red flags (threats, intimidation, emotional blackmail, belittling, guilt-tripping, DARVO, break-up ultimatums), P3/P4 for yellow watch-outs (hot/cold pacing, defensiveness, friction), and ALWAYS include HEALTHY flags (green flags) whenever genuine care, apologies, repair, or support appear in the chat.`,
     `\nTONE & INTENT RULE: Evaluate speaker tone and the underlying reason behind every flagged behavior. Never classify protective scolding, tough-love accountability, or firm concern for the other person's wellbeing (health, safety, studies, career) as rudeness, contempt, or disrespect.`,
     `\nMETRICS (ground truth, computed by code - identical across lenses):\n${metrics.facts.map(f => '- ' + f).join('\n')}`,
     `\nTAG_SUMMARY (coded behaviours; evidence quotes are verified to exist):\n${JSON.stringify(tagSummary)}`,
@@ -359,6 +360,39 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   // Audit research behavioral flags against canonical messages
   let droppedFlags = [];
   analysis.behavioral_flags = auditBehavioralFlags(analysis.behavioral_flags, byId, droppedFlags);
+
+  // Promote serious full-chat verbalBehavior findings (P0/P1/P2) into behavioral_flags so high-drama episodes across long chats always surface as Red Flags
+  const mergeVerbalRedFlags = (flagsArr = []) => {
+    const existingIds = new Set(flagsArr.flatMap(f => (f.evidence || []).map(e => e.msg_id)));
+    const promoted = [];
+    for (const vf of (verbalBehavior.findings || [])) {
+      if (!['P0', 'P1', 'P2'].includes(vf.priority)) continue;
+      const ev = (vf.evidence || [])
+        .map(e => ({ msg_id: e.message_id, quote: e.exact_quote }))
+        .filter(e => e.msg_id != null && e.quote && byId.has(e.msg_id) && !existingIds.has(e.msg_id));
+      if (!ev.length) continue;
+      ev.forEach(e => existingIds.add(e.msg_id));
+      const cls = vf.primary_classification || '';
+      const isThreat = cls === 'threat_or_intimidation';
+      const isContempt = cls === 'humiliation_or_degrading_taunting' || cls === 'discriminatory_or_identity_based_abuse';
+      promoted.push({
+        flag_id: isThreat ? 'A2' : isContempt ? 'F1' : 'B2',
+        behaviour_name: isThreat ? 'Threats & Emotional Leverage' : isContempt ? 'Contempt & Belittling' : 'Verbal Aggression & Pressure',
+        domain: isThreat ? 'coercion_control' : isContempt ? 'conflict_patterns' : 'emotional_pressure',
+        priority: vf.priority,
+        severity: vf.severity === 'critical' || vf.priority === 'P0' ? 'critical' : 'high',
+        pattern_strength: vf.repetition_status || 'repeated',
+        confidence: 0.9,
+        observed_person: vf.participant_id === 'A' || vf.participant_id === 'B' ? vf.participant_id : 'mutual',
+        observation: vf.user_facing_finding || vf.context_summary || 'Severe verbal escalation or threat detected in chat.',
+        interpretation: vf.purpose_assessment?.interpretation || 'Direct escalation impacting emotional safety and respect.',
+        evidence: ev,
+        alternative_explanation: (vf.alternative_explanations && vf.alternative_explanations[0]) || 'Acute emotional distress, though severity remains concerning.',
+      });
+    }
+    return [...promoted, ...flagsArr];
+  };
+  analysis.behavioral_flags = mergeVerbalRedFlags(analysis.behavioral_flags);
 
   let dropped = [];
   pruneUnsupported(analysis, byId, dropped);

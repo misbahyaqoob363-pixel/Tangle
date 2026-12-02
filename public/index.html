@@ -2883,9 +2883,8 @@ function Loading({p, stageMsg, activeEvent}){
     <div className="bold-card card-cream" style=${{marginBottom:20,padding:'18px 14px',background:'var(--surface)'}}>
       <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',position:'relative',marginBottom:10}}>
         
-        <div style=${{position:'absolute',top:14,left:44,right:44,height:5,background:'rgba(27,24,34,0.18)',borderRadius:99,zIndex:0,overflow:'hidden'}}>
-          <div style=${{width:`${Math.min(100, Math.max(0, ((p || 20) - 10) * 1.25))}%`,height:'100%',background:'#7C3AED',transition:'width .3s ease'}}></div>
-        </div>
+        <div style=${{position:'absolute',top:14,left:30,right:30,height:5,background:'#1B1822',zIndex:0}}></div>
+        <div style=${{position:'absolute',top:14,left:30,width:`${Math.min(100, Math.max(0, ((p || 20) - 10) * 1.25))}%`,height:5,background:'var(--comic-purple)',zIndex:1,transition:'width .3s ease'}}></div>
 
         ${steps.map((s, idx) => {
           const isDone = (p || 0) >= ((idx + 1) * 33);
@@ -3644,9 +3643,9 @@ function FlagsScreen({data,navTo}){
   const vbFindings=a.verbal_behaviour_findings||[];
   const humanizeLabel=s=>String(s||'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()).trim();
 
-  const healthyFlags = flags.filter(f => f.priority === 'HEALTHY' || (f.flag_name && f.flag_name.toLowerCase().includes('healthy')) || (f.category_name && f.category_name.toLowerCase().includes('support')));
-  const watchFlags = flags.filter(f => f.priority === 'P2' || f.priority === 'P3' || f.priority === 'P4' || (f.flag_name && f.flag_name.toLowerCase().includes('overthink')) || (f.category_name && f.category_name.toLowerCase().includes('friction')));
-  const redFlags = flags.filter(f => f.priority === 'P0' || f.priority === 'P1' || f.priority === 'HIGH' || f.priority === 'CRITICAL');
+  const healthyFlags = flags.filter(f => f.priority === 'HEALTHY' || f.severity === 'positive' || (f.flag_name && f.flag_name.toLowerCase().includes('healthy')) || (f.category_name && f.category_name.toLowerCase().includes('support')));
+  const redFlags = flags.filter(f => f.priority === 'P0' || f.priority === 'P1' || f.priority === 'P2' || f.priority === 'HIGH' || f.priority === 'CRITICAL' || f.severity === 'high' || f.severity === 'critical');
+  const watchFlags = flags.filter(f => !healthyFlags.includes(f) && !redFlags.includes(f));
 
   const sections = [
     {
@@ -3687,8 +3686,8 @@ function FlagsScreen({data,navTo}){
       ${sec.items.length === 0 ? h`<div className="bold-card" style=${{padding:'12px 15px',fontSize:12.5,fontWeight:600,color:'var(--tx-secondary)'}}>
         None observed in this conversation.
       </div>` : sec.items.map((item, idx) => {
-        const title = humanizeLabel(item.flag_name || item.category_name || sec.heading);
-        const body = item.summary || item.specific_manifestation || item.description || item.observation || item.explanation || 'Behavioral pattern detected from chat logs.';
+        const title = humanizeLabel(item.behaviour_name || item.flag_name || item.category_name || sec.heading);
+        const body = item.summary || item.specific_manifestation || item.description || (item.observation ? (item.interpretation ? `${item.observation} ${item.interpretation}` : item.observation) : '') || item.explanation || 'Behavioral pattern detected from chat logs.';
         const evRaw = Array.isArray(item.evidence) ? item.evidence[0] : item.evidence;
         const eqRaw = Array.isArray(item.evidence_quotes) ? item.evidence_quotes[0] : item.evidence_quotes;
         const pickText = (v) => {

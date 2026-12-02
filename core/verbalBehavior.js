@@ -302,7 +302,7 @@ async function analyzeVerbalBehavior({ messages, people, byId }) {
   }
 
   // Cap to top 8 highest-signal episodes (prioritize threats/aggression/blocking, then recency)
-  const threatRe = /\b(regret it|kill|hurt you|ruin you|expose you|watch your back|make you pay|block me|unfriend me|wanted you to block)\b/i;
+  const threatRe = /\b(regret it|kill|hurt you|ruin you|expose you|watch your back|make you pay|block me|unfriend me|wanted you to block|suicide|mar jao|goliyaan|zahar|khudkushi|good bye|remove kr)\b/i;
   const episodes = allEpisodes
     .map((ep, idx) => ({
       ep,
