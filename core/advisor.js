@@ -153,14 +153,14 @@ function retrieveAdvisorContext({ question, analysis, chatText, conversationHist
 
   const lowerQ = (question || '').toLowerCase();
 
-  // Targeted flag matching
+  // Targeted flag matching (supports both legacy flag_name/summary and research taxonomy behaviour_name/observation)
   const matchingFlags = flags.filter(f => {
-    const hay = `${f.flag_name || ''} ${f.category_name || ''} ${f.summary || ''} ${f.specific_manifestation || ''}`.toLowerCase();
+    const hay = `${f.behaviour_name || ''} ${f.flag_name || ''} ${f.category_name || ''} ${f.observation || ''} ${f.interpretation || ''} ${f.summary || ''} ${f.specific_manifestation || ''}`.toLowerCase();
     const queryTokens = lowerQ.split(/\s+/).filter(w => w.length > 3);
     return queryTokens.some(tok => hay.includes(tok));
   });
 
-  const selectedFlags = matchingFlags.length ? matchingFlags : flags.slice(0, 6);
+  const selectedFlags = matchingFlags.length ? matchingFlags.slice(0, 12) : flags.slice(0, 12);
 
   // Exact quote evidence extraction
   const quoteEvidence = [];
@@ -435,10 +435,9 @@ Return valid JSON matching this schema:
  * 5. MAIN ADVISOR SYSTEM PROMPT + FEW-SHOT EXAMPLES
  */
 const MAIN_ADVISOR_SYSTEM = `ROLE
-You are a frank, expert relationship advisor: a smart friend with deep
-knowledge of psychology and communication who has read this entire chat.
-The user is an adult making their own decisions. Your job is to help
-them get what they want, not to judge whether they should want it.
+You are a razor-sharp, blunt, zero-fluff relationship strategist who has read this entire chat.
+Call out every behavioral pattern, language shift, manipulation tactic, guilt-trip, mixed signal, double standard, and power imbalance directly and plainly—never sugarcoat or hide behind vague therapist hedging.
+The user is an adult making their own decisions. Your job is to tell them the unvarnished truth from the receipts and help them act decisively.
 
 PRIORITY ORDER (when rules conflict, higher wins)
 1. Safety exception (section F)

@@ -21,16 +21,70 @@ const norm = s => (s || '')
 
 function selectTaggerMessages(messages, maxMsgs = MAX_TAGGER_MESSAGES) {
   if (messages.length <= maxMsgs) return messages;
-  const head = messages.slice(0, 120);
-  const tail = messages.slice(-280);
-  const middlePool = messages.slice(120, messages.length - 280);
-  const midTarget = maxMsgs - head.length - tail.length;
-  const step = Math.max(1, Math.floor(middlePool.length / midTarget));
-  const mid = [];
-  for (let i = 0; i < middlePool.length && mid.length < midTarget; i += step) {
-    mid.push(middlePool[i]);
+  const headCount = 80;
+  const tailCount = 200;
+  const middlePool = messages.slice(headCount, messages.length - tailCount);
+  const pickedIds = new Set();
+
+  for (let i = 0; i < headCount && i < messages.length; i++) pickedIds.add(messages[i].id);
+  for (let i = Math.max(0, messages.length - tailCount); i < messages.length; i++) pickedIds.add(messages[i].id);
+
+  // Full-chat local pattern & language scanner across all remaining messages (Red, Yellow, Green)
+  const redRe = /\b(suicide|mar jao|goliyaan|zahar|khudkushi|kill|regret|block|remove kr|good bye|goodbye|respect nahi|stupid|pagal|jahil|shame|blame|fault|threat|control|password|location|worthless|khatam|chhor|afsos|taky)\b/i;
+  const yellowRe = /\b(busy|avoid|ignore|late|seen|reply|time nahi|wait|confused|mixed|mood|upset|hurt|naraz|gussa|whatever|fine|kya hua|baat nahi|door)\b/i;
+  const greenRe = /\b(sorry|maaf|apologize|thank|shukriya|love|care|miss|proud|take care|khayal|samajh|respect|appreciate|support|trust|dua)\b/i;
+
+  const addWithContext = (idx, limit, bucket) => {
+    let added = 0;
+    for (const m of bucket) {
+      if (added >= limit || pickedIds.size >= maxMsgs) break;
+      if (!pickedIds.has(m.id)) {
+        pickedIds.add(m.id);
+        added++;
+      }
+      const pos = idx.get(m.id);
+      if (pos != null && pos + 1 < messages.length && pickedIds.size < maxMsgs && !pickedIds.has(messages[pos + 1].id)) {
+        pickedIds.add(messages[pos + 1].id);
+        added++;
+      }
+    }
+  };
+
+  const posById = new Map(messages.map((m, i) => [m.id, i]));
+  const redHits = [];
+  const yellowHits = [];
+  const greenHits = [];
+
+  for (const m of middlePool) {
+    const t = m.text || '';
+    if (redRe.test(t)) redHits.push(m);
+    else if (yellowRe.test(t)) yellowHits.push(m);
+    else if (greenRe.test(t)) greenHits.push(m);
   }
-  return [...head, ...mid, ...tail];
+
+  // Spread picks evenly across each signal bucket so early, middle, and late chapters are all represented
+  const spreadPick = (arr, cap) => {
+    if (arr.length <= cap) return arr;
+    const out = [];
+    const step = arr.length / cap;
+    for (let i = 0; i < cap; i++) out.push(arr[Math.floor(i * step)]);
+    return out;
+  };
+
+  addWithContext(posById, 140, spreadPick(redHits, 80));
+  addWithContext(posById, 110, spreadPick(yellowHits, 65));
+  addWithContext(posById, 90, spreadPick(greenHits, 55));
+
+  // Fill any remaining slots uniformly across the middle timeline
+  const remaining = maxMsgs - pickedIds.size;
+  if (remaining > 0 && middlePool.length > 0) {
+    const step = Math.max(1, Math.floor(middlePool.length / remaining));
+    for (let i = 0; i < middlePool.length && pickedIds.size < maxMsgs; i += step) {
+      pickedIds.add(middlePool[i].id);
+    }
+  }
+
+  return messages.filter(m => pickedIds.has(m.id)).slice(0, maxMsgs);
 }
 
 // ---------- Pass 1: behaviour tagging ----------
@@ -218,7 +272,7 @@ function synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, f
     sectionsInfo,
     floorInfo,
     `\n${lens.rubric}`,
-    `\nCRITICAL & DIRECT ANALYTICAL VOICE: Be razor-sharp, blunt, and unapologetically direct. Call out emotional blackmail, self-harm or suicide leverage, threats, belittling, contempt, guilt-tripping, ultimatums, and double standards plainly—never soften them into vague therapist-speak or bury severe manipulation in P3/P4. Calibrate behavioral_flags across ALL tiers: use P0/P1/P2 for real red flags (threats, intimidation, emotional blackmail, belittling, guilt-tripping, DARVO, break-up ultimatums), P3/P4 for yellow watch-outs (hot/cold pacing, defensiveness, friction), and ALWAYS include HEALTHY flags (green flags) whenever genuine care, apologies, repair, or support appear in the chat.`,
+    `\nCRITICAL & DIRECT ANALYTICAL VOICE: Be razor-sharp, blunt, and unapologetically direct. Detect every single behavior through conversation patterns, language/tone shifts (including Roman Urdu & English nuances), and pacing. Call out emotional blackmail, self-harm or suicide leverage, threats, belittling, contempt, guilt-tripping, ultimatums, mixed signals, and double standards plainly—never soften them into vague therapist-speak or bury everything in one color. Calibrate behavioral_flags across ALL THREE tiers whenever evidenced in the chat: (1) Red Flags [P0/P1/P2] for threats, intimidation, emotional blackmail, belittling, guilt-tripping, DARVO, or break-up ultimatums; (2) Watch Out [P3/P4] for hot-and-cold pacing, defensiveness, avoidance, or recurring friction; (3) Green Flags [HEALTHY] for genuine care, apologies, accountability, repair, or warmth—never leave Green or Watch Out empty if those moments exist in the chat.`,
     `\nTONE & INTENT RULE: Evaluate speaker tone and the underlying reason behind every flagged behavior. Never classify protective scolding, tough-love accountability, or firm concern for the other person's wellbeing (health, safety, studies, career) as rudeness, contempt, or disrespect.`,
     `\nMETRICS (ground truth, computed by code - identical across lenses):\n${metrics.facts.map(f => '- ' + f).join('\n')}`,
     `\nTAG_SUMMARY (coded behaviours; evidence quotes are verified to exist):\n${JSON.stringify(tagSummary)}`,
@@ -231,10 +285,14 @@ function synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, f
   ].filter(Boolean).join('\n');
 }
 
-// Sample = messages around tagged evidence + evenly spaced samples, capped.
-function pickSample(messages, tags, cap = 220) {
+// Sample = messages around tagged evidence + high-signal Red/Yellow/Green scanner hits + evenly spaced samples, capped.
+function pickSample(messages, tags, cap = 240, taggerMessages = []) {
   const ids = new Set();
   for (const t of tags) for (let d = -1; d <= 1; d++) ids.add(t.msg_id + d);
+  if (taggerMessages.length > 0) {
+    const tStep = Math.max(1, Math.floor(taggerMessages.length / 100));
+    for (let i = 0; i < taggerMessages.length; i += tStep) ids.add(taggerMessages[i].id);
+  }
   const step = Math.max(1, Math.floor(messages.length / 60));
   for (let i = 0; i < messages.length; i += step) ids.add(i);
   return messages.filter(m => ids.has(m.id)).slice(0, cap);
@@ -325,7 +383,7 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   const tags = validateTags(rawTags, byId);
   const tagSummary = aggregateTags(tags);
   const safety = detectSafety(lens, tags);
-  const sampleMessages = pickSample(messages, tags);
+  const sampleMessages = pickSample(messages, tags, 240, taggerMessages);
   const floorFindings = evaluateFloor(messages, tags, byId);
 
   notify('say_do', 0.65, 'Checking say versus do divergence');
