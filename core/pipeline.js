@@ -272,7 +272,10 @@ function synthesisPrompt({ lens, people, metrics, tagSummary, safety, context, f
     sectionsInfo,
     floorInfo,
     `\n${lens.rubric}`,
-    `\nCRITICAL & DIRECT ANALYTICAL VOICE: Be razor-sharp, blunt, and unapologetically direct. Detect every single behavior through conversation patterns, language/tone shifts (including Roman Urdu & English nuances), and pacing. Call out emotional blackmail, self-harm or suicide leverage, threats, belittling, contempt, guilt-tripping, ultimatums, mixed signals, and double standards plainly—never soften them into vague therapist-speak or bury everything in one color. Calibrate behavioral_flags across ALL THREE tiers whenever evidenced in the chat: (1) Red Flags [P0/P1/P2] for threats, intimidation, emotional blackmail, belittling, guilt-tripping, DARVO, or break-up ultimatums; (2) Watch Out [P3/P4] for hot-and-cold pacing, defensiveness, avoidance, or recurring friction; (3) Green Flags [HEALTHY] for genuine care, apologies, accountability, repair, or warmth—never leave Green or Watch Out empty if those moments exist in the chat.`,
+    `\nCRITICAL & DIRECT ANALYTICAL VOICE: Be razor-sharp, realistic, and unapologetically direct. Detect every single behavior through conversation patterns, language/tone shifts (including Roman Urdu & English nuances), and pacing. Call out emotional blackmail, self-harm or suicide leverage, threats, belittling, contempt, guilt-tripping, ultimatums, mixed signals, and double standards plainly—never soften them into vague therapist-speak or bury everything in one color.
+REQUIREMENTS FOR BEHAVIORAL FLAGS & ACTION PLAN:
+1. Calibrate behavioral_flags across ALL THREE tiers whenever evidenced in the chat: aim for 2-3 Red Flags [P0/P1/P2] (threats, intimidation, emotional blackmail, belittling, guilt-tripping, DARVO, break-up/blocking ultimatums), 2-3 Watch Out [P3/P4] (hot-and-cold pacing, defensiveness, avoidance, dismissive replies), and 2-3 Green Flags [HEALTHY] (genuine warmth, affection, apologies, repair, support). Copy every quote CHARACTER-FOR-CHARACTER from the chat so it passes verification.
+2. REALISTIC ACTION PLAN (NO CLICHÉS): Do NOT write generic therapist advice like "practice reassurance", "self-soothe", "use I-statements", or "communicate openly". Every step in action_plan (for A, B, during_arguments, daily_habits) must name the exact real-world habit from THIS chat (e.g. stopping "goodbye / remove my number" ultimatums, stopping "hahaha / busy" brush-offs during conflict) and give a concrete, realistic move.`,
     `\nTONE & INTENT RULE: Evaluate speaker tone and the underlying reason behind every flagged behavior. Never classify protective scolding, tough-love accountability, or firm concern for the other person's wellbeing (health, safety, studies, career) as rudeness, contempt, or disrespect.`,
     `\nMETRICS (ground truth, computed by code - identical across lenses):\n${metrics.facts.map(f => '- ' + f).join('\n')}`,
     `\nTAG_SUMMARY (coded behaviours; evidence quotes are verified to exist):\n${JSON.stringify(tagSummary)}`,
@@ -451,6 +454,55 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
     return [...promoted, ...flagsArr];
   };
   analysis.behavioral_flags = mergeVerbalRedFlags(analysis.behavioral_flags);
+
+  // Guarantee Green Flags (HEALTHY) surface when warm/protective evidence exists in verbalBehavior or validated tags
+  const ensureGreenFlags = (flagsArr = []) => {
+    if (flagsArr.some(f => f.priority === 'HEALTHY' || f.severity === 'positive')) return flagsArr;
+    const greenExtras = [];
+    const warmTags = tags.filter(t => ['HEALTHY_ENTHUSIASM', 'VULNERABILITY_MET', 'RESPECTFUL_CHECKIN', 'CONSISTENT_CONTACT', 'PLAN_PROPOSAL'].includes(t.tag));
+    if (warmTags.length > 0) {
+      const t0 = warmTags[0];
+      greenExtras.push({
+        flag_id: 'H1',
+        behaviour_name: 'Warmth & Positive Engagement',
+        domain: 'healthy_protective',
+        priority: 'HEALTHY',
+        severity: 'positive',
+        pattern_strength: warmTags.length >= 2 ? 'repeated' : 'single_incident',
+        confidence: 0.75,
+        observed_person: t0.person || 'mutual',
+        observation: 'Moments of genuine warmth, check-ins, or mutual enthusiasm appear in the chat.',
+        interpretation: 'Shows real affection and positive intent exist alongside the friction.',
+        evidence: warmTags.slice(0, 2).map(t => ({ msg_id: t.msg_id, quote: t.quote })),
+        alternative_explanation: 'Positive baseline moments during calmer periods.',
+      });
+    } else {
+      const warmVf = (verbalBehavior.findings || []).find(vf => vf.primary_classification === 'mutual_playful_banter' && Array.isArray(vf.evidence) && vf.evidence.length > 0);
+      if (warmVf) {
+        const ev = warmVf.evidence
+          .map(e => ({ msg_id: e.message_id, quote: e.exact_quote }))
+          .filter(e => e.msg_id != null && e.quote && byId.has(e.msg_id));
+        if (ev.length > 0) {
+          greenExtras.push({
+            flag_id: 'H3',
+            behaviour_name: 'Playful Rapport & Warmth',
+            domain: 'healthy_protective',
+            priority: 'HEALTHY',
+            severity: 'positive',
+            pattern_strength: 'repeated',
+            confidence: 0.75,
+            observed_person: warmVf.participant_id === 'A' || warmVf.participant_id === 'B' ? warmVf.participant_id : 'mutual',
+            observation: warmVf.user_facing_finding || 'Lighthearted teasing, greetings, and genuine warmth appear between both people.',
+            interpretation: 'Indicates comfort and real affection during non-conflict periods.',
+            evidence: ev.slice(0, 2),
+            alternative_explanation: 'Warmth during festive or calm moments.',
+          });
+        }
+      }
+    }
+    return [...flagsArr, ...greenExtras];
+  };
+  analysis.behavioral_flags = ensureGreenFlags(analysis.behavioral_flags);
 
   let dropped = [];
   pruneUnsupported(analysis, byId, dropped);

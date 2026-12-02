@@ -107,14 +107,14 @@ const CLASSIFICATIONS = {
 
 // Lexicons and patterns that identify candidate messages requiring context-aware evaluation
 const SENSITIVE_PATTERNS = [
-  // Profanity & harsh descriptors
-  /\b(damn|fuck|shit|bitch|bastard|idiot|stupid|useless|pathetic|moron|loser|trash|crazy|insane|clown|disaster|menace)\b/i,
-  // Threats & coercion
-  /\b(regret it|kill|hurt you|ruin you|expose you|watch your back|make you pay|never leave|consequences)\b/i,
+  // Profanity & harsh descriptors (English + Roman Urdu/Hinglish)
+  /\b(damn|fuck|shit|bitch|bastard|idiot|stupid|useless|pathetic|moron|loser|trash|crazy|insane|clown|disaster|menace|pagal|jahil|badtameez|bakwas|ghatiya|zaleel|nautanki|sharam)\b/i,
+  // Threats, self-harm leverage & coercion (English + Roman Urdu/Hinglish)
+  /\b(regret it|kill|hurt you|ruin you|expose you|watch your back|make you pay|never leave|consequences|suicide|mar jao|goliyaan|zahar|khudkushi|mar jaun|khud ko)\b/i,
   // Joking / banter framing
-  /\b(just joking|kidding|relax it was a joke|too sensitive|can't take a joke|fair enough)\b/i,
-  // Blocking / termination provocations
-  /\b(block me|unfriend me|delete my number|wanted you to block|don't want to talk|stop talking to me)\b/i,
+  /\b(just joking|kidding|relax it was a joke|too sensitive|can't take a joke|fair enough|hahaha)\b/i,
+  // Blocking / termination / demeaning provocations
+  /\b(block me|unfriend me|delete my number|wanted you to block|don't want to talk|stop talking to me|remove kr|good bye|goodbye|trust tora|respect nahi|koi respect|hurt keya|behave keya)\b/i,
   // Sarcasm indicators
   /\b(brilliant|amazing|just perfect|slow clap)\b/i,
   // Quoting indicators
@@ -272,7 +272,7 @@ CLASSIFICATION RULES:
 7. "hostile_language_disguised_as_joking": Insult presented as a joke, but repeated or continued after an objection. "Just joking" is NOT an automatic exemption.
 8. "threat_or_intimidation" (P0 SAFETY CONCERN): Credible threats of harm, exposure, punishment. Does NOT get downgraded just because the speaker later calls it a joke.
 9. "discriminatory_or_identity_based_abuse" (P1): Slurs or demeaning language targeting personal identity.
-10. "deliberate_provocation_to_induce_blocking_or_disengagement": Insulting language where the sender explicitly states or strongly indicates they wanted the recipient to block them (e.g. "You're useless" followed by "I said that because I wanted you to block me"). Link both messages into one finding.
+10. "deliberate_provocation_to_induce_blocking_or_disengagement": Insulting language, dramatic "good bye" ultimatums, or "remove my number / block me" statements used as emotional leverage during conflict (assign P2 or P3, NOT NO_FLAG). Link surrounding messages into one finding.
 11. "ambiguous_or_insufficient_context": Context is insufficient to determine intent; prefer uncertainty over false accusations. When an isolated word or extremely brief exchange (e.g. bare "idiot" followed by "what?") lacks surrounding context to determine interpersonal dynamic or tone, classify as "ambiguous_or_insufficient_context" with no abuse assertion.
 12. "protective_concern_or_tough_love" (NO ABUSE FLAG): Firm scolding, lecturing, or blunt warning motivated by genuine care for the recipient's wellbeing (health, safety, studies, career, avoiding harm) without humiliating or degrading intent. NEVER classify care-motivated scolding as directed_insult_or_verbal_aggression or rudeness.
 
