@@ -13,6 +13,7 @@
 const { generateJSON: generateGeminiJSON, MODELS } = require('./gemini');
 const aiProvider = require('./aiProvider');
 const { parseChat } = require('./parseChat');
+const { retrieveEpisodesForQuery } = require('./embeddings');
 
 /**
  * Dispatch JSON generation through the unified AI Provider abstraction.
@@ -644,7 +645,7 @@ Positive Supportive Patterns: ${JSON.stringify(r.positivePatterns.slice(0, 2))}
 Relevant Behavioral Flags: ${JSON.stringify(r.relevantFlags)}
 Reality Check (Power, Conflict Loop, Trajectory): ${JSON.stringify(r.realityCheck)}
 Forensic Timeline Chapters & Conflict Bursts: ${JSON.stringify(r.forensics)}
-Say-Do Gaps: ${JSON.stringify(r.sayDoGaps)}
+${r.semanticEpisodes?.length ? `SEMANTICALLY MATCHED EPISODES (Vector RAG):\n${r.semanticEpisodes.join('\n\n')}\n` : ''}Say-Do Gaps: ${JSON.stringify(r.sayDoGaps)}
 Verified Verbatim Quotes: ${JSON.stringify(r.quoteEvidence)}
 RELEVANT TRANSCRIPT EXCERPTS (Actual messages from this chat):
 ${(r.transcriptExcerpts || []).join('\n')}`;
@@ -762,6 +763,13 @@ async function consultAdvisor({ question, analysis, chatText, conversationHistor
   }
 
   // STEP 2: Main Advisor Prompt + Few-Shots + Chat Context
+  if (retrievedContext.hasAnalysis && analysis?.episode_index?.episodes?.length) {
+    retrievedContext.relationship.semanticEpisodes = await retrieveEpisodesForQuery(
+      question,
+      analysis.episode_index.episodes,
+      4
+    ).catch(() => []);
+  }
   let { systemInstruction, prompt } = buildAdvisorPrompt({
     question,
     retrievedContext,

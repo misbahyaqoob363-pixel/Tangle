@@ -6,6 +6,8 @@ const { formatFlagsForPrompt, auditBehavioralFlags, FLAGS } = require('./flags')
 const { generateConversationSummary } = require('./conversationUnderstanding');
 const { analyzeVerbalBehavior } = require('./verbalBehavior');
 const { buildForensics, DRAMA_NON_APOLOGY_RE, RED_RE } = require('./forensics');
+const { indexAndRetrieveEpisodes } = require('./embeddings');
+const { behavioralFlagSchema } = require('./flags');
 
 const CHUNK_SIZE = 365;     // messages per tagging call (2 chunks for 700 msgs)
 const CHUNK_OVERLAP = 15;   // context carried between chunks
@@ -378,15 +380,16 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   const metrics = computeMetrics(messages);
   const forensics = buildForensics({ messages, people, metrics });
 
-  notify('lenses', 0.45, 'Spotting behavioral patterns & relational dynamics');
+  notify('lenses', 0.4, 'Embedding conversation episodes & scanning behavioral tones');
   const taggerMessages = selectTaggerMessages(messages);
 
-  // Run tagger, lens-fit, conversation summary, and verbal behavior in parallel to slash latency
-  const [rawTags, lensFit, conversationSummary, verbalBehavior] = await Promise.all([
+  // Phase 1: Run tagger, lens-fit, conversation summary, verbal behavior, and episode embeddings in parallel
+  const [rawTags, lensFit, conversationSummary, verbalBehavior, episodeIndex] = await Promise.all([
     tagChunks(lens, taggerMessages),
     evaluateLensFit(lens, messages, people),
     generateConversationSummary({ messages, people, metrics, lens, context }),
     analyzeVerbalBehavior({ messages, people, byId }),
+    indexAndRetrieveEpisodes({ messages, people }).catch(() => ({ usedEmbeddings: false, byBehavior: {}, compactEpisodes: [] })),
   ]);
 
   const tags = validateTags(rawTags, byId);
@@ -394,6 +397,48 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   const safety = detectSafety(lens, tags);
   const sampleMessages = pickSample(messages, tags, 240, taggerMessages);
   const floorFindings = evaluateFloor(messages, tags, byId);
+
+  // Phase 2: 3 Focused Behavioral Specialist Passes over semantically retrieved episodes
+  const runSpecialist = async (system, episodesText, fallback = []) => {
+    if (!episodesText) return fallback;
+    try {
+      const res = await generateJSON({
+        model: MODELS.tagger,
+        system,
+        prompt: `PARTICIPANTS: A = ${people.A}, B = ${people.B}\nLENS: ${lens.label}\nMETRICS: ${metrics.facts.slice(0, 6).join(' | ')}\n\n${formatFlagsForPrompt()}\n\nRETRIEVED EPISODES:\n${episodesText}`,
+        schema: { type: 'object', properties: { flags: behavioralFlagSchema }, required: ['flags'] },
+        temperature: 0.2,
+      });
+      return Array.isArray(res?.flags) ? res.flags : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  };
+
+  const fmtEp = list => (list || []).map((ep, i) => `--- Episode ${i + 1} (${ep.date}, sim=${ep.score}) ---\n${ep.text}`).join('\n\n');
+  const redEpText = fmtEp([
+    ...(episodeIndex.byBehavior?.coercion_threats || []).slice(0, 2),
+    ...(episodeIndex.byBehavior?.guilt_martyr_drama || []).slice(0, 2),
+    ...(episodeIndex.byBehavior?.contempt_belittling || []).slice(0, 2),
+  ]);
+  const watchEpText = fmtEp((episodeIndex.byBehavior?.avoidance_hot_cold || []).slice(0, 4));
+  const greenEpText = fmtEp((episodeIndex.byBehavior?.genuine_repair_warmth || []).slice(0, 4));
+
+  notify('say_do', 0.6, 'Running specialist tone & behavioral audits');
+  const [redSpecialistFlags, watchSpecialistFlags, greenSpecialistFlags] = await Promise.all([
+    runSpecialist(
+      `You are the Manipulation & Escalation Specialist. Analyze ONLY the retrieved episodes (English & Roman Urdu) for P0/P1/P2 Red Flags: threats, self-harm leverage, emotional blackmail, guilt-tripping, dramatic martyr non-apologies ("agr hurt howa houn to dil sy mazrat"), belittling, or ultimatums. Copy exact verbatim quotes and msg_id from the episodes.`,
+      redEpText
+    ),
+    runSpecialist(
+      `You are the Pacing & Friction Specialist. Analyze the retrieved episodes and metrics for P3/P4 Watch Out flags: hot-and-cold shifts, avoidant short brush-offs ("hahaha", "busy", "ok"), asymmetric effort, defensiveness, or recurring friction. Copy exact verbatim quotes and msg_id.`,
+      watchEpText
+    ),
+    runSpecialist(
+      `You are the Warmth & Repair Auditor. Inspect the retrieved episodes for genuine HEALTHY Green Flags (real accountability, affectionate care, playful warmth, supportive check-ins). CRITICAL: NEVER classify conditional/martyr farewell apologies ("if I ever hurt you, heartfelt apologies" / "agr... hurt howa houn to dil sy mazrat") as HEALTHY. Only emit HEALTHY flags when warmth or repair is genuinely positive in context.`,
+      greenEpText
+    ),
+  ]);
 
   notify('say_do', 0.65, 'Checking say versus do divergence');
   const baseSchema = lens.synthesisSchema || { type: 'object', properties: {} };
@@ -441,6 +486,19 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
   if (floorFindings.length > 0) {
     analysis.say_do_gaps = [...(analysis.say_do_gaps || []), ...floorFindings];
   }
+
+  // Merge specialist tone flags with synthesis flags (deduplicated by flag_id + observed_person)
+  const specialistMerged = [];
+  const seenFlagKeys = new Set();
+  for (const f of [...redSpecialistFlags, ...watchSpecialistFlags, ...greenSpecialistFlags, ...(analysis.behavioral_flags || [])]) {
+    if (!f || !f.flag_id) continue;
+    const k = `${f.flag_id}:${f.observed_person || 'mutual'}`;
+    if (!seenFlagKeys.has(k)) {
+      seenFlagKeys.add(k);
+      specialistMerged.push(f);
+    }
+  }
+  analysis.behavioral_flags = specialistMerged;
 
   // Audit research behavioral flags against canonical messages
   let droppedFlags = [];
@@ -799,7 +857,14 @@ async function analyze({ chatText, lensId, personAName, context, onProgress }) {
     flag_summary,
     conversation_summary: conversationSummary,
     verbal_behavior: verbalBehavior,
+    episode_index: {
+      usedEmbeddings: !!episodeIndex.usedEmbeddings,
+      windowsCount: episodeIndex.windowsCount || 0,
+      byBehavior: episodeIndex.byBehavior || {},
+      episodes: (episodeIndex.compactEpisodes || []).slice(0, 60),
+    },
     quality: {
+      used_embeddings: !!episodeIndex.usedEmbeddings,
       tags_found: rawTags.length,
       tags_validated: tags.length,
       behavioral_flags_coded: (analysis.behavioral_flags || []).length,

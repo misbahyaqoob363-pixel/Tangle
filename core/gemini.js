@@ -243,4 +243,73 @@ async function transcribeScreenshot({ imageBase64, mimeType = 'image/png', platf
   });
 }
 
-module.exports = { generateJSON, transcribeScreenshot, MODELS };
+function batchEmbedRequest({ model, texts, taskType = 'SEMANTIC_SIMILARITY', outputDimensionality = 256 }) {
+  return new Promise((resolve, reject) => {
+    const key = apiKey || process.env.GEMINI_API_KEY;
+    if (!key) return reject(new Error('GEMINI_API_KEY is not set.'));
+
+    const url = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${model}:batchEmbedContents?key=${key}`);
+    const payload = JSON.stringify({
+      requests: texts.map(text => ({
+        model: `models/${model}`,
+        content: { parts: [{ text: String(text || '').slice(0, 2000) }] },
+        taskType,
+        outputDimensionality,
+      })),
+    });
+
+    const req = https.request(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+        },
+      },
+      res => {
+        let data = '';
+        res.on('data', chunk => (data += chunk));
+        res.on('end', () => {
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            return reject(new Error(`Embed API error [${res.statusCode}]: ${data.slice(0, 250)}`));
+          }
+          try {
+            const parsed = JSON.parse(data);
+            const vectors = (parsed.embeddings || []).map(e => e.values || []);
+            resolve(vectors);
+          } catch (e) {
+            reject(new Error(`Failed to parse embed response: ${e.message}`));
+          }
+        });
+      }
+    );
+
+    req.setTimeout(15000, () => req.destroy(new Error(`Embed request timed out (${model})`)));
+    req.on('error', err => reject(err));
+    req.write(payload);
+    req.end();
+  });
+}
+
+async function embedTexts(texts, opts = {}) {
+  if (!Array.isArray(texts) || texts.length === 0) return [];
+  const models = ['gemini-embedding-001', 'text-embedding-004'];
+  const BATCH = 100;
+  for (const model of models) {
+    try {
+      const out = [];
+      for (let i = 0; i < texts.length; i += BATCH) {
+        const slice = texts.slice(i, i + BATCH);
+        const vecs = await batchEmbedRequest({ model, texts: slice, ...opts });
+        out.push(...vecs);
+      }
+      if (out.length === texts.length) return out;
+    } catch (err) {
+      console.warn(`[Gemini Embed] ${model} failed: ${err.message.slice(0, 100)}`);
+    }
+  }
+  return null;
+}
+
+module.exports = { generateJSON, transcribeScreenshot, embedTexts, MODELS };
